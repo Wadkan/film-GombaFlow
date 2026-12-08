@@ -28,13 +28,13 @@ Hiányában a régi tagelt script `gombaFlow`. A páros tagek és a
 A kötelező `<narration>` és `<screen-action>` blokk üres is lehet.
 
 - `gombaFlow`: pozitív egész script-ID, kötelező varázsszó és nem üres
-  `location`; kliptípusok: `talking head`, `b-roll`, `animation`. Az alábbi
+  `location`; kliptípusok: `talking head`, `b-roll`, `animation`, `branding`. Az alábbi
   felvételi és vágói szabályok erre a változatra vonatkoznak.
 - `freezWithMe`: a `Témaazonosító` a meglévő háromjegyű történetszám,
   az `Alapértelmezett timeline` a történet címe. A teljes, egyedi
   `script-id` alakja `[0-9]{3}-[0-9]{3}-[0-9]{3}`, vezető nullákkal;
   a `<spoken-cue>` pontosan ez az azonosító. A varázsszó és a `location`
-  elhagyható. Kliptípusok: `talking head`, `on-location speech`, `b-roll`.
+  elhagyható. Kliptípusok: `talking head`, `on-location speech`, `b-roll`, `branding`.
   A beszéd eredeti szövege a `<narration>`, a B-roll leírása és a meglévő
   helyszíni akció a `<screen-action>` blokkba kerül. A scriptwriter
   `rules/story_format.md` fájlja adja az olvasható jóváhagyási Markdown
@@ -42,6 +42,11 @@ A kötelező `<narration>` és `<screen-action>` blokk üres is lehet.
   ugyanazok a fejezet- és részazonosítók kerülnek a nyomtatható Markdownba
   és a külön PWA-exportba. Az XML-tageket a PWA-export tartalmazza.
   A részazonosító alakját a `rules/story_filename_id.md` adja.
+
+Brandingnél a `location` kötelező. A kimondott mottó a `<narration>`, a
+vele egyszerre látható akció a `<screen-action>` blokkba kerül. A `gombaFlow`
+[saját brandingfájlja](../../../../../branding/gombaFlow.md) egyelőre TODO.
+A fejléc hivatkozzon rá, és csak jóváhagyott mottóból készülhet felvehető rész.
 
 ### Felvételi jelölések
 
@@ -174,6 +179,7 @@ A vágó az átadási blokkból hivatkozott jelen szerződést alkalmazza.
 # Forgatási script — [téma címe]
 
 - storyType: gombaFlow
+- Brandingforrás: [a projekthez képest relatív útvonal a `branding/gombaFlow.md` fájlhoz]
 - Témaazonosító: [a projekthez már kiosztott topic-id, például 1-rovid-cim]
 - Bemeneti változatok és briefjóváhagyás: [futtatói referenciák]
 - Javítási kör review-referenciája: [referencia / első változat]

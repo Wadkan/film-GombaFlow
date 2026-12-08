@@ -42,6 +42,7 @@ a script-ID alapján veszi át a jegyzékbe és a klipnévbe.
 - `b-roll`: a magyarázatot szemléltető kiegészítő kép, például képernyőfelvétel
   vagy demórészlet.
 - `animation`: animált grafika vagy mozgó szemléltetés.
+- `branding`: rövid, kimondott mottó és vele egy időben látható akció.
 
 Eltérő típushoz a szótár egyeztetett bővítése szükséges. Ha egy részhez több
 különböző típusú klip készül, ezeket külön script-ID-val jelöld.

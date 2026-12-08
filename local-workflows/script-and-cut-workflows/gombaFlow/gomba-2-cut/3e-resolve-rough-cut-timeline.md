@@ -164,7 +164,7 @@ fájlokat újra. A cél-sávokat a hozzáadás előtt ellenőrizd a
 hozd létre `Timeline.AddTrack()` hívással, majd olvasd vissza a sávszámot;
 hiányzó sávra ne hívd meg az `AppendToTimeline()`-t, mert az API a klipet
 alapértelmezett sávra helyezheti. A `clip_type` alapján a talking head
-V1/A1-re, a B-roll V2/A2-re kerüljön. A kép és hozzá tartozó hang azonos
+V1/A1-re, a branding szintén V1/A1-re, a B-roll V2/A2-re kerüljön. A kép és hozzá tartozó hang azonos
 `recordFrame`-mel, egymással szinkronban kerüljön be; a meglévő hangot hagyd
 változatlanul.
 

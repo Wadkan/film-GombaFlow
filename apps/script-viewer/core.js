@@ -150,8 +150,8 @@ function parseScript(markdown) {
     if (ids.has(id)) throw new ScriptFormatError(`Duplicate script-id ${id}`);
     ids.add(id);
     if (attrs.timeline !== timeline) throw new ScriptFormatError(`Part ${id}: timeline does not match header`);
-    if (!(storyType === 'freezWithMe' ? ['talking head', 'on-location speech', 'b-roll'] : ['talking head', 'b-roll', 'animation']).includes(attrs['clip-type'])) throw new ScriptFormatError(`Part ${id}: invalid clip-type ${attrs['clip-type'] || '(missing)'}`);
-    if (storyType === 'gombaFlow' && (typeof attrs.location !== 'string' || !attrs.location.trim())) throw new ScriptFormatError(`Part ${id}: location is required and must be nonempty`);
+    if (!(storyType === 'freezWithMe' ? ['talking head', 'on-location speech', 'b-roll', 'branding'] : ['talking head', 'b-roll', 'animation', 'branding']).includes(attrs['clip-type'])) throw new ScriptFormatError(`Part ${id}: invalid clip-type ${attrs['clip-type'] || '(missing)'}`);
+    if ((storyType === 'gombaFlow' || attrs['clip-type'] === 'branding') && (typeof attrs.location !== 'string' || !attrs.location.trim())) throw new ScriptFormatError(`Part ${id}: location is required and must be nonempty`);
     const cue = tagBody(block, 'spoken-cue');
     const topicNumber = topicId.match(/\d+/)?.[0];
     const cuePattern = new RegExp(`^${escapeRegExp(magicWord || '')}\\s+timeline\\s+${escapeRegExp(topicNumber || '')}\\s+script\\s+${id}\\s+${escapeRegExp(magicWord || '')}$`, 'i');
