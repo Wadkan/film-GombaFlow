@@ -22,3 +22,5 @@ add a new backlog item.
 bump checkpoint for the versioned API contract.
 
 ## Ordered Backlog
+
+- [FEATURE-7 — Read scriptwriter stories in the GombaFlow PWA](features/FEATURE-7.md) · Migration: no · API bump: no
