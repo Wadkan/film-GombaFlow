@@ -33,6 +33,16 @@ test('exports every current part including false checks with an injected UTC tim
 test('validates exchange identity, schema, timestamp and every supplied part value before merge', async () => {
   const progress = await progressPromise;
   assert.equal(typeof progress.validateImport, 'function');
+  const identity = { topicId: '001', storyType: 'freezWithMe', partIds: ['001-001-001', '001-001-002'] };
+  const exported = progress.createExport({ ...identity, recorded: { '001-001-001': true } });
+  assert.equal(exported.storyType, 'freezWithMe');
+  assert.deepEqual(progress.validateImport(exported, identity), exported);
+  assert.throws(() => progress.validateImport({ ...exported, storyType: 'gombaFlow' }, identity), /típ/);
+  assert.throws(() => progress.validateImport({ ...exported, storyType: undefined }, identity), /típ/);
+  assert.throws(() => progress.validateImport(exported, { topicId: '001', partIds: ['1'] }), /típ/);
+  assert.throws(() => progress.validateImport({ ...exported, storyType: 'other' }, identity), /típ/);
+  assert.throws(() => progress.validateImport({ ...exported, recorded: { '001-001-003': true } }, identity), /azonosító/);
+
   const valid = { schema_version: 1, topic_id: 'gomba', exported_at: '2026-11-16T12:34:56.000Z', recorded: { '1': false } };
   assert.deepEqual(progress.validateImport(valid, { topicId: 'gomba', partIds: ['1', '2'] }), valid);
   for (const [payload, expected] of [

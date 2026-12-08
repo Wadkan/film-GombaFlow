@@ -78,10 +78,13 @@ function validateStructuralTags(block, partId) {
 
 function parseScript(markdown) {
   if (typeof markdown !== 'string') throw new ScriptFormatError('Script input must be text');
+  const typeFields = [...markdown.slice(0, markdown.indexOf('## Script nézői sorrendben')).matchAll(/^\s*-\s*storyType:\s*([^\r\n]*)$/gm)];
+  const storyType = typeFields.length ? typeFields[0][1].trim().replace(/^`(.*)`$/, '$1') : 'gombaFlow';
+  if (typeFields.length > 1 || !['gombaFlow', 'freezWithMe'].includes(storyType)) throw new ScriptFormatError('Invalid or duplicate storyType');
   const topicId = markdown.match(/^\s*-\s*Témaazonosító:\s*`?([^`\r\n]+?)`?\s*$/im)?.[1]?.trim();
   const magicWord = markdown.match(/^\s*-\s*Felvételi varázsszó:\s*`([^`]+)`\s*$/im)?.[1]?.trim();
   const timeline = markdown.match(/^\s*-\s*Alapértelmezett timeline:\s*`([^`]+)`\s*$/im)?.[1]?.trim();
-  if (!topicId || !magicWord || !timeline) throw new ScriptFormatError('Missing tagged script header metadata (topic, magic word, or timeline)');
+  if (!topicId || (storyType === 'gombaFlow' && !magicWord) || !timeline) throw new ScriptFormatError('Missing tagged script header metadata (topic, magic word, or timeline)');
   const sectionStart = markdown.indexOf('## Script nézői sorrendben');
   if (sectionStart < 0) throw new ScriptFormatError('Missing Script nézői sorrendben section');
   const section = markdown.slice(sectionStart).replace(/^## Script nézői sorrendben[^\n]*\n/i, '');
@@ -141,27 +144,27 @@ function parseScript(markdown) {
     if (!openingTag) throw new ScriptFormatError('Malformed agent-cue block');
     const attrs = parseAttributes(openingTag);
     const idText = attrs['script-id'];
-    if (!/^\d+$/.test(idText || '') || Number(idText) <= 0) throw new ScriptFormatError(`Invalid positive script-id: ${idText || '(missing)'}`);
-    const id = Number(idText);
+    if (!(storyType === 'freezWithMe' ? /^\d{3}-\d{3}-\d{3}$/.test(idText || '') : /^\d+$/.test(idText || '') && Number(idText) > 0)) throw new ScriptFormatError(`Invalid positive script-id: ${idText || '(missing)'}`);
+    const id = storyType === 'freezWithMe' ? idText : Number(idText);
     validateStructuralTags(block, id);
     if (ids.has(id)) throw new ScriptFormatError(`Duplicate script-id ${id}`);
     ids.add(id);
     if (attrs.timeline !== timeline) throw new ScriptFormatError(`Part ${id}: timeline does not match header`);
-    if (!['talking head', 'b-roll', 'animation'].includes(attrs['clip-type'])) throw new ScriptFormatError(`Part ${id}: invalid clip-type ${attrs['clip-type'] || '(missing)'}`);
-    if (typeof attrs.location !== 'string' || !attrs.location.trim()) throw new ScriptFormatError(`Part ${id}: location is required and must be nonempty`);
+    if (!(storyType === 'freezWithMe' ? ['talking head', 'on-location speech', 'b-roll'] : ['talking head', 'b-roll', 'animation']).includes(attrs['clip-type'])) throw new ScriptFormatError(`Part ${id}: invalid clip-type ${attrs['clip-type'] || '(missing)'}`);
+    if (storyType === 'gombaFlow' && (typeof attrs.location !== 'string' || !attrs.location.trim())) throw new ScriptFormatError(`Part ${id}: location is required and must be nonempty`);
     const cue = tagBody(block, 'spoken-cue');
     const topicNumber = topicId.match(/\d+/)?.[0];
-    const cuePattern = new RegExp(`^${escapeRegExp(magicWord)}\\s+timeline\\s+${escapeRegExp(topicNumber || '')}\\s+script\\s+${id}\\s+${escapeRegExp(magicWord)}$`, 'i');
-    if (!cuePattern.test(cue)) throw new ScriptFormatError(`Part ${id}: spoken-cue must identify topic and script ${id}`);
+    const cuePattern = new RegExp(`^${escapeRegExp(magicWord || '')}\\s+timeline\\s+${escapeRegExp(topicNumber || '')}\\s+script\\s+${id}\\s+${escapeRegExp(magicWord || '')}$`, 'i');
+    if (storyType === 'freezWithMe' ? cue !== id : !cuePattern.test(cue)) throw new ScriptFormatError(`Part ${id}: spoken-cue must identify topic and script ${id}`);
     const narration = tagBody(block, 'narration').trim();
     let screenAction;
     try { screenAction = tagBody(block, 'screen-action'); }
     catch { throw new ScriptFormatError(`Part ${id}: missing or malformed <screen-action> block`); }
     const notes = [...block.matchAll(/<production-note\b[^>]*>([\s\S]*?)<\/production-note\s*>/gi)].map(match => decodeEntities(match[1].trim()));
-    parts.push({ id, chapter, chapterNotes: [...chapterNotes], timeline, clipType: attrs['clip-type'], location: attrs.location.trim(), spokenCue: cue, narration, screenAction, productionNotes: notes });
+    parts.push({ id, chapter, chapterNotes: [...chapterNotes], timeline, clipType: attrs['clip-type'], location: attrs.location?.trim() || '', spokenCue: cue, narration, screenAction, productionNotes: notes });
   }
   if (!parts.length) throw new ScriptFormatError('No tagged recordable parts found in Script nézői sorrendben');
-  return { topicId, magicWord, timeline, parts };
+  return { storyType, topicId, magicWord, timeline, parts };
 }
 
 function escapeRegExp(value) { return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -181,7 +184,7 @@ function filterParts(parts, filters = {}) {
 
 function navigateMatches(matches, currentId, direction) {
   if (!matches.length) return null;
-  const index = matches.findIndex(part => part.id === Number(currentId));
+  const index = matches.findIndex(part => String(part.id) === String(currentId));
   if (index < 0) return direction < 0 ? matches[matches.length - 1] : matches[0];
   return matches[index + (direction < 0 ? -1 : 1)] || null;
 }

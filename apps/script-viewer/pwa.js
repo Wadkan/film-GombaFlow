@@ -3,6 +3,8 @@
 
   let storage;
   let activeTopic = null;
+  let activeStoryType = 'gombaFlow';
+  const mapFor = (state, storyType = activeStoryType) => storyType === 'freezWithMe' ? state.freezWithMeTopics || {} : state.topics;
   let fileInput;
   let exchangeInput;
   let actionQueue = Promise.resolve();
@@ -25,24 +27,26 @@
     }
   }
 
-  function topicState(state, topicId) {
-    const topic = state.topics[topicId];
+  function topicState(state, topicId, storyType = activeStoryType) {
+    const topic = mapFor(state, storyType)[topicId];
     if (!topic) throw new Error('A kiválasztott script már nem található.');
     return {
       topicId,
       partId: topic.last_part_id,
       recorded: topic.recorded,
       preferences: state.preferences,
-      topics: Object.keys(state.topics),
+      topics: libraryTopics(state),
     };
   }
 
-  async function openTopic(topicId) {
+  async function openTopic(topicId, storyType = 'gombaFlow') {
     const state = await storage.read();
-    const topic = state.topics[topicId];
+    const topic = mapFor(state, storyType)[topicId];
     if (!topic) throw new Error('A kiválasztott script már nem található.');
-    core.parseScript(topic.markdown);
+    const parsed = core.parseScript(topic.markdown);
+    await saveLocally(() => storage.setLastPart(topicId, topic.last_part_id ?? parsed.parts[0].id, storyType));
     activeTopic = topicId;
+    activeStoryType = storyType;
     setSaveStatus('Mentve');
     window.viewerOpen(topic.markdown, topicState(state, topicId));
     document.getElementById('exportChecksBtn').disabled = false;
@@ -52,7 +56,7 @@
   async function openLibrary() {
     const state = await storage.read();
     activeTopic = null;
-    window.viewerShowLibrary({ topics: Object.keys(state.topics) });
+    window.viewerShowLibrary({ topics: libraryTopics(state) });
     document.getElementById('exportChecksBtn').disabled = true;
     document.getElementById('importChecksBtn').disabled = true;
   }
@@ -62,11 +66,12 @@
     const parsed = core.parseScript(markdown);
     await saveLocally(() => storage.saveTopic({
       topicId: parsed.topicId,
+      storyType: parsed.storyType,
       markdown,
       partIds: parsed.parts.map(part => String(part.id)),
     }));
     if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
-    await openTopic(parsed.topicId);
+    await openTopic(parsed.topicId, parsed.storyType);
   }
 
   function chooseFile() {
@@ -80,25 +85,25 @@
         chooseFile();
         return { ok: true };
       case 'record':
-        await saveLocally(() => storage.setRecorded(action.topicId, String(action.id), action.value));
+        await saveLocally(() => storage.setRecorded(action.topicId, String(action.id), action.value, action.storyType));
         break;
       case 'import-recorded':
-        await saveLocally(() => storage.mergeRecorded(action.topicId, action.recorded));
+        await saveLocally(() => storage.mergeRecorded(action.topicId, action.recorded, action.storyType));
         break;
       case 'cursor':
-        await saveLocally(() => storage.setLastPart(action.topicId, String(action.id)));
+        await saveLocally(() => storage.setLastPart(action.topicId, String(action.id), action.storyType));
         break;
       case 'preferences':
         await saveLocally(() => storage.savePreferences(action.value));
         break;
       case 'delete': {
         if (!window.confirm(`Törlöd a(z) ${action.topicId} scriptet és a hozzá tartozó pipákat?`)) return { ok: true };
-        await saveLocally(() => storage.deleteTopic(action.topicId));
+        await saveLocally(() => storage.deleteTopic(action.topicId, action.storyType));
         await openLibrary();
         break;
       }
       case 'open-topic':
-        await openTopic(action.topicId);
+        await openTopic(action.topicId, action.storyType);
         break;
       default:
         throw new Error('Ismeretlen offline könyvtárművelet.');
@@ -273,36 +278,40 @@
       const file = exchangeInput.files?.[0];
       exchangeInput.value = '';
       if (!file || !activeTopic) return;
+      const topicId = activeTopic;
+      const storyType = activeStoryType;
       try {
         const state = await storage.read();
-        const topic = state.topics[activeTopic];
+        const topic = mapFor(state, storyType)[topicId];
         if (!topic) throw new Error('A kiválasztott script már nem található.');
         const parsed = core.parseScript(topic.markdown);
         const payload = window.GombaFlowProgress.validateImport(JSON.parse(await file.text()), {
-          topicId: activeTopic, partIds: parsed.parts.map(part => String(part.id)),
+          topicId, storyType, partIds: parsed.parts.map(part => String(part.id)),
         });
         if (!window.confirm(`Az export készült: ${payload.exported_at}. Hozzáadod a pipákat? A már felvett részek pipája nem törlődik.`)) return;
-        await send({ type: 'import-recorded', topicId: activeTopic, recorded: payload.recorded });
-        await openTopic(activeTopic);
+        await send({ type: 'import-recorded', topicId, storyType, recorded: payload.recorded });
+        if (activeTopic === topicId && activeStoryType === storyType) await openTopic(topicId, storyType);
       } catch (error) { window.viewerShowError(error); }
     });
     window.viewerHost = { send };
     document.getElementById('updateBtn').onclick = requestUpdate;
     document.getElementById('exportChecksBtn').onclick = async () => {
       if (!activeTopic) return;
+      const topicId = activeTopic;
+      const storyType = activeStoryType;
       try {
         const state = await storage.read();
-        const topic = state.topics[activeTopic];
+        const topic = mapFor(state, storyType)[topicId];
         if (!topic) throw new Error('A kiválasztott script már nem található.');
         const parsed = core.parseScript(topic.markdown);
         const payload = window.GombaFlowProgress.createExport({
-          topicId: activeTopic, partIds: parsed.parts.map(part => String(part.id)), recorded: topic.recorded,
+          topicId, storyType, partIds: parsed.parts.map(part => String(part.id)), recorded: topic.recorded,
         });
         const blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `${activeTopic}-${payload.exported_at.replace(/[:.]/g, '-')}.json`;
+        link.download = `${topicId}-${payload.exported_at.replace(/[:.]/g, '-')}.json`;
         link.click();
         URL.revokeObjectURL(url);
       } catch (error) { window.viewerShowError(error); }
@@ -311,12 +320,13 @@
     window.addEventListener('focus', async () => {
       try {
         const state = await storage.read();
-        if (activeTopic && state.topics[activeTopic]) window.viewerOpen(state.topics[activeTopic].markdown, topicState(state, activeTopic));
-        else if (!activeTopic) window.viewerShowLibrary({ topics: Object.keys(state.topics) });
+        if (activeTopic && mapFor(state)[activeTopic]) window.viewerOpen(mapFor(state)[activeTopic].markdown, topicState(state, activeTopic));
+        else if (!activeTopic) window.viewerShowLibrary({ topics: libraryTopics(state) });
       } catch (error) { window.viewerShowError(error); }
     });
     const state = await storage.read();
-    if (state.last_topic_id) await openTopic(state.last_topic_id);
+    if (state.last_story_type === 'freezWithMe' && state.last_freezWithMe_topic_id) await openTopic(state.last_freezWithMe_topic_id, 'freezWithMe');
+    else if (state.last_topic_id) await openTopic(state.last_topic_id);
     else await openLibrary();
   }
 

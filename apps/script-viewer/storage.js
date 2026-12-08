@@ -27,6 +27,15 @@
     return value !== null && typeof value === 'object' && !Array.isArray(value);
   }
 
+  function topicMap(state, storyType = 'gombaFlow') {
+    if (!['gombaFlow', 'freezWithMe'].includes(storyType)) throw new Error('Érvénytelen scripttípus.');
+    return storyType === 'freezWithMe' ? (state.freezWithMeTopics ||= {}) : state.topics;
+  }
+
+  function validPart(id, storyType) {
+    return (storyType === 'freezWithMe' ? /^\d{3}-\d{3}-\d{3}$/ : /^[1-9]\d*$/).test(String(id));
+  }
+
   function validateState(state) {
     if (!isObject(state) || state.schema_version !== 1 || !isObject(state.topics) ||
         !isObject(state.preferences) || !(state.last_topic_id === null || typeof state.last_topic_id === 'string')) {
@@ -40,13 +49,19 @@
         typeof preferences.topCollapsed !== 'boolean' || typeof preferences.bottomCollapsed !== 'boolean') {
       throw new Error('Az offline könyvtár beállításai érvénytelenek.');
     }
-    for (const [topicId, topic] of Object.entries(state.topics)) {
-      if (!topicId || !isObject(topic) || typeof topic.markdown !== 'string' || !isObject(topic.recorded) ||
-          !(topic.last_part_id === null || /^(?:[1-9]\d*)$/.test(topic.last_part_id)) ||
-          Object.entries(topic.recorded).some(([id, value]) => !/^(?:[1-9]\d*)$/.test(id) || typeof value !== 'boolean')) {
-        throw new Error('Az offline könyvtár egyik témája érvénytelen.');
+    if (state.freezWithMeTopics !== undefined && !isObject(state.freezWithMeTopics)) throw new Error('Érvénytelen scriptkönyvtár.');
+    if (state.last_story_type !== undefined && !['gombaFlow', 'freezWithMe'].includes(state.last_story_type)) throw new Error('Érvénytelen scripttípus.');
+    for (const storyType of ['gombaFlow', 'freezWithMe']) {
+      for (const [topicId, topic] of Object.entries(storyType === 'gombaFlow' ? state.topics : state.freezWithMeTopics || {})) {
+        if (!topicId || !isObject(topic) || typeof topic.markdown !== 'string' || !isObject(topic.recorded) ||
+            !(topic.last_part_id === null || validPart(topic.last_part_id, storyType)) ||
+            (topic.storyType !== undefined ? topic.storyType : 'gombaFlow') !== storyType ||
+            Object.entries(topic.recorded).some(([id, value]) => !validPart(id, storyType) || typeof value !== 'boolean')) {
+          throw new Error('Az offline könyvtár egyik témája érvénytelen.');
+        }
       }
     }
+    if (state.last_freezWithMe_topic_id != null && !Object.hasOwn(state.freezWithMeTopics || {}, state.last_freezWithMe_topic_id)) throw new Error('Az offline könyvtár utolsó témája hiányzik.');
     if (state.last_topic_id !== null && !Object.hasOwn(state.topics, state.last_topic_id)) {
       throw new Error('Az offline könyvtár utolsó témája hiányzik.');
     }
@@ -107,32 +122,35 @@
         });
       },
 
-      saveTopic({ topicId, markdown, partIds }) {
+      saveTopic({ topicId, storyType = 'gombaFlow', markdown, partIds }) {
         return transact(state => {
+          const map = topicMap(state, storyType);
           if (typeof topicId !== 'string' || !topicId || Object.hasOwn(Object.prototype, topicId) || topicId === 'prototype' ||
               typeof markdown !== 'string' || !Array.isArray(partIds) ||
-              partIds.some(id => !/^(?:[1-9]\d*)$/.test(String(id))) || new Set(partIds.map(String)).size !== partIds.length) {
+              partIds.some(id => !validPart(id, storyType)) || new Set(partIds.map(String)).size !== partIds.length) {
             throw new Error('A script adatai érvénytelenek.');
           }
-          const previous = state.topics[topicId];
+          const previous = map[topicId];
           const recorded = { ...(previous?.recorded || {}) };
           for (const id of partIds) {
             const key = String(id);
             if (!Object.hasOwn(recorded, key)) recorded[key] = false;
           }
-          state.topics[topicId] = {
+          map[topicId] = {
+            storyType,
             markdown,
             recorded,
             last_part_id: previous?.last_part_id ?? null,
           };
-          state.last_topic_id = topicId;
+          state[storyType === 'freezWithMe' ? 'last_freezWithMe_topic_id' : 'last_topic_id'] = topicId;
+          state.last_story_type = storyType;
           return state;
         });
       },
 
-      setRecorded(topicId, id, value) {
+      setRecorded(topicId, id, value, storyType = 'gombaFlow') {
         return transact(state => {
-          const topic = state.topics[topicId];
+          const topic = topicMap(state, storyType)[topicId];
           if (!topic || !Object.hasOwn(topic.recorded, String(id)) || typeof value !== 'boolean') {
             throw new Error('A felvételi állapot nem menthető.');
           }
@@ -141,9 +159,9 @@
         });
       },
 
-      mergeRecorded(topicId, incoming) {
+      mergeRecorded(topicId, incoming, storyType = 'gombaFlow') {
         return transact(state => {
-          const topic = state.topics[topicId];
+          const topic = topicMap(state, storyType)[topicId];
           if (!topic || !isObject(incoming) || Object.entries(incoming).some(([id, value]) =>
             !Object.hasOwn(topic.recorded, id) || typeof value !== 'boolean')) {
             throw new Error('A pipák importálása nem sikerült.');
@@ -153,13 +171,15 @@
         });
       },
 
-      setLastPart(topicId, id) {
+      setLastPart(topicId, id, storyType = 'gombaFlow') {
         return transact(state => {
-          const topic = state.topics[topicId];
-          if (!topic || !Object.hasOwn(topic.recorded, String(id)) || !/^(?:[1-9]\d*)$/.test(String(id))) {
+          const topic = topicMap(state, storyType)[topicId];
+          if (!topic || !Object.hasOwn(topic.recorded, String(id)) || !validPart(id, storyType)) {
             throw new Error('A felvételi pozíció nem menthető.');
           }
           topic.last_part_id = String(id);
+          state[storyType === 'freezWithMe' ? 'last_freezWithMe_topic_id' : 'last_topic_id'] = topicId;
+          state.last_story_type = storyType;
           return state;
         });
       },
@@ -176,10 +196,11 @@
         });
       },
 
-      deleteTopic(topicId) {
+      deleteTopic(topicId, storyType = 'gombaFlow') {
         return transact(state => {
-          delete state.topics[topicId];
-          if (state.last_topic_id === topicId) state.last_topic_id = null;
+          delete topicMap(state, storyType)[topicId];
+          const lastKey = storyType === 'freezWithMe' ? 'last_freezWithMe_topic_id' : 'last_topic_id';
+          if (state[lastKey] === topicId) state[lastKey] = null;
           return state;
         });
       },

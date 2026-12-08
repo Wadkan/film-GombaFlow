@@ -1,6 +1,6 @@
 # FEATURE-7 — Read scriptwriter stories in the GombaFlow PWA
 
-**Status:** PLANNED
+**Status:** IN PROGRESS
 
 ## Goal and measurable outcome
 
@@ -21,7 +21,7 @@ Open a newly numbered film-gomba-scriptwriter story directly in the GombaFlow PW
 
 ## MVP in scope
 
-- [ ] Read and store both story types through the existing reader and offline progress features. - TODO
+- [x] Read and store both story types through the existing reader and offline progress features. - DONE
 - [ ] Make the scriptwriter produce the tagged story directly, using the existing identifiers and text. - TODO
 
 ## Explicitly out of scope
@@ -47,9 +47,9 @@ Keep the existing local import, HTML escaping, validation-before-save and transa
 
 ## Ordered TDD implementation tasks
 
-1. [ ] In film-GombaFlow, add **parses a tagged scriptwriter story with three-part identifiers** and **rejects mixed identifier formats** to `apps/script-viewer/tests/core.test.cjs`. Cover both story types, the legacy default, invalid or repeated type fields, missing location, leading zeroes, and invalid IDs or cues. Extend **validates exchange identity, schema, timestamp and every supplied part value before merge** in `apps/script-viewer/tests/progress.test.cjs` for same-topic cross-type rejection and full three-part IDs. Run `node --test apps/script-viewer/tests/core.test.cjs apps/script-viewer/tests/progress.test.cjs` before implementation. - TODO
-2. [ ] Extend `apps/script-viewer/tests/viewer.spec.cjs` scenarios **record parts and resume the offline library** and **exchange recording checkmarks through JSON files**. Import both types with topic ID `001`, select and check different parts, reload offline, and reopen each topic to verify its own reading position and checks. Exercise type-aware checkmark exchange and the existing GombaFlow JSON. Run the focused browser command below before implementation. - TODO
-3. [ ] Update the parser and the existing viewer, import, storage and progress paths in `apps/script-viewer/`. Add the `storyType` field and its two variants to the shared script template. Refactor only while green, then rerun the focused checks and `make test-pwa`. - TODO
+1. [x] In film-GombaFlow, add **parses a tagged scriptwriter story with three-part identifiers** and **rejects mixed identifier formats** to `apps/script-viewer/tests/core.test.cjs`. Cover both story types, the legacy default, invalid or repeated type fields, missing location, leading zeroes, and invalid IDs or cues. Extend **validates exchange identity, schema, timestamp and every supplied part value before merge** in `apps/script-viewer/tests/progress.test.cjs` for same-topic cross-type rejection and full three-part IDs. Run `node --test apps/script-viewer/tests/core.test.cjs apps/script-viewer/tests/progress.test.cjs` before implementation. - DONE
+2. [x] Extend `apps/script-viewer/tests/viewer.spec.cjs` scenarios **record parts and resume the offline library** and **exchange recording checkmarks through JSON files**. Import both types with topic ID `001`, select and check different parts, reload offline, and reopen each topic to verify its own reading position and checks. Exercise type-aware checkmark exchange and the existing GombaFlow JSON. Run the focused browser command below before implementation. - DONE
+3. [x] Update the parser and the existing viewer, import, storage and progress paths in `apps/script-viewer/`. Add the `storyType` field and its two variants to the shared script template. Refactor only while green, then rerun the focused checks and `make test-pwa`. - DONE
 4. [ ] In film-gomba-scriptwriter, prepare the generation-and-parse acceptance check below using the approved viewer before changing the workflow. Run it on output from the current flow to confirm the format gap. - TODO
 5. [ ] Update `rules/story_format.md` and `skills/w_story_generate.md` to emit `storyType: freezWithMe` and use the shared template for headings and tags. Preserve the existing text, ordering and approval steps. Keep the current chapter and part number sequence and replace the numbering placeholders only when requested. Rerun the generation-and-parse check. - TODO
 
@@ -72,7 +72,7 @@ No API bump. This changes local Markdown and adds optional IndexedDB state field
 
 ### Checkpoint 1 — Read tagged scripts with three-part identifiers
 
-Status: TODO
+Status: APPROVED (review PASS)
 
 Repository: film-GombaFlow. Tasks 1–3. This checkpoint works with existing scripts and a representative tagged three-part file before the writer changes.
 

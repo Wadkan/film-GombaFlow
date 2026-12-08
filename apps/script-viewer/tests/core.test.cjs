@@ -93,3 +93,28 @@ test('navigates in document order without wrapping at either boundary', () => {
   assert.equal(navigateMatches(matches, 401, -1), null);
   assert.equal(navigateMatches(matches, 999, 1).id, 401);
 });
+
+const writer = fs.readFileSync(path.join(__dirname, 'fixtures/001-scriptwriter.md'), 'utf8');
+test('parses a tagged scriptwriter story with three-part identifiers', () => {
+  const parsed = parseScript(writer);
+  assert.equal(parsed.storyType, 'freezWithMe');
+  assert.equal(parsed.topicId, '001');
+  assert.deepEqual(parsed.parts.map(p => p.id), ['001-001-001', '001-001-002', '001-001-003']);
+  assert.ok(parsed.parts.every(p => p.id === p.spokenCue && p.location === ''));
+  assert.equal(parsed.parts[1].clipType, 'on-location speech');
+  assert.equal(parsed.parts[2].narration, '');
+  assert.equal(parsed.parts[0].screenAction, '');
+  assert.equal(navigateMatches(parsed.parts, '001-001-001', 1).id, '001-001-002');
+  assert.equal(parseScript(fixture).storyType, 'gombaFlow');
+  assert.equal(parseScript('- storyType: gombaFlow\n' + fixture).storyType, 'gombaFlow');
+  for (const value of ['unknown', '']) assert.throws(() => parseScript(writer.replace('freezWithMe', value)), /storyType/);
+  assert.throws(() => parseScript('- storyType: freezWithMe\n' + writer), /storyType/);
+  assert.throws(() => parseScript(writer.replace('<spoken-cue>001-001-001', '<spoken-cue>001-001-002')), /spoken-cue/);
+  assert.throws(() => parseScript(writer.replaceAll('001-001-002', '001-001-001')), /Duplicate/);
+  assert.throws(() => parseScript(writer.replace('001-001-001', '01-001-001')), /script-id/);
+  assert.throws(() => parseScript(writer.replace('talking head', 'animation')), /clip-type/);
+});
+test('rejects mixed identifier formats', () => {
+  assert.throws(() => parseScript(writer.replace('script-id="001-001-002"', 'script-id="2"')), /script-id/);
+  assert.throws(() => parseScript(fixture.replace('script-id="401"', 'script-id="001-001-001"')), /script-id/);
+});

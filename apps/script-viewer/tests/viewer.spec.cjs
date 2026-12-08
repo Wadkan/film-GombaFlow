@@ -8,6 +8,8 @@ const html = fs.readFileSync(path.join(__dirname, '../viewer.html'), 'utf8');
 const css = fs.readFileSync(path.join(__dirname, '../viewer.css'), 'utf8');
 const viewer = fs.readFileSync(path.join(__dirname, '../viewer.js'), 'utf8');
 const script = fs.readFileSync(path.join(root, 'local-workflows/script-and-cut-workflows/gombaFlow/projects/2-unlimited-claude-code-for/3-script.md'), 'utf8');
+const writerScript = fs.readFileSync(path.join(__dirname, 'fixtures/001-scriptwriter.md'), 'utf8');
+const numeric001 = script.replace('2-unlimited-claude-code-for', '001').replaceAll('timeline 2 script', 'timeline 001 script');
 const core = fs.readFileSync(path.join(__dirname, '../core.js'), 'utf8');
 const directHtml = html
   .replace('/* VIEWER_CSS */', () => css)
@@ -125,6 +127,87 @@ test('shows browser failures on screen for diagnosis', async ({page}) => {
 });
 
 
+
+async function verifyStoryTypes(page, exchange = false) {
+  const upload = async markdown => {
+    await page.locator('#scriptFile').evaluate(input => { input.value = ''; });
+    await page.setInputFiles('#scriptFile', { name: 'story.md', mimeType: 'text/markdown', buffer: Buffer.from(markdown) });
+  };
+  await upload(numeric001);
+  await expect(page.locator("#partDetails")).toHaveText(/^#1 - /);
+  await page.locator('#status').selectOption('all');
+  await expect.poll(() => page.evaluate(async () => { const db = await GombaFlowStorage.open(); const s = await db.read(); db.close(); return s.preferences.status; })).toBe('all');
+  await page.getByLabel('Felvéve', { exact: true }).check();
+  await page.getByRole('button', { name: 'Következő rész' }).click();
+  await expect(page.locator('#partDetails')).toHaveText(/^#2 - /);
+  await upload(writerScript);
+  await expect(page.locator('#cue')).toHaveText('001-001-001');
+  await expect(page.locator('#partDetails')).not.toContainText('Helyszín');
+  await expect(page.locator('#location option')).toHaveCount(1);
+  await page.locator('#clip').selectOption('on-location speech');
+  await expect(page.locator('#cue')).toHaveText('001-001-002');
+  await page.locator('#clip').selectOption('all');
+  await page.locator('#search').fill('Eredeti mondat 2');
+  await page.locator('[data-id="001-001-002"]').click();
+  await page.locator('#search').fill('');
+  await page.getByLabel('Felvéve', { exact: true }).check();
+  await page.getByRole('button', { name: 'Következő rész' }).click();
+  await expect(page.locator('#cue')).toHaveText('001-001-003');
+  if (exchange) {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Pipák exportja' }).click();
+    const stream = await (await pending).createReadStream();
+    const chunks = []; for await (const chunk of stream) chunks.push(chunk);
+    const payload = JSON.parse(Buffer.concat(chunks).toString());
+    expect(payload).toMatchObject({ topic_id: '001', storyType: 'freezWithMe', recorded: { '001-001-002': true } });
+    await page.locator('#checkmarkFile').setInputFiles({ name: 'wrong.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...payload, storyType: 'gombaFlow' })) });
+    await expect(page.locator('#viewerDiagnostic')).toBeVisible();
+    await page.reload();
+    await expect(page.locator('#cue')).toHaveText('001-001-003');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#checkmarkFile').setInputFiles({ name: 'checks.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...payload, recorded: { '001-001-001': true } })) });
+    await expect.poll(() => page.evaluate(async () => { const db = await GombaFlowStorage.open(); const s = await db.read(); db.close(); return s.freezWithMeTopics['001'].recorded['001-001-001']; })).toBe(true);
+    await page.evaluate(() => {
+      const original = File.prototype.text;
+      File.prototype.text = async function () {
+        const text = await original.call(this);
+        await new Promise(resolve => { window.releaseCheckImport = resolve; });
+        File.prototype.text = original;
+        return text;
+      };
+    });
+    await page.locator('#checkmarkFile').setInputFiles({ name: 'delayed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...payload, recorded: { '001-001-003': true } })) });
+    await expect.poll(() => page.evaluate(() => typeof window.releaseCheckImport)).toBe('function');
+    await page.getByRole('button', { name: 'Scriptek' }).click();
+    await page.locator('[data-open="001"][data-story-type="gombaFlow"]').click();
+    await expect(page.locator('#partDetails')).toHaveText(/^#2 - /);
+    page.once('dialog', dialog => dialog.accept());
+    await page.evaluate(() => window.releaseCheckImport());
+    await expect.poll(() => page.evaluate(async () => { const db = await GombaFlowStorage.open(); const s = await db.read(); db.close(); return s.freezWithMeTopics['001'].recorded['001-001-003']; })).toBe(true);
+    await expect(page.locator('#partDetails')).toHaveText(/^#2 - /);
+    await page.getByRole('button', { name: 'Scriptek' }).click();
+    await page.locator('[data-open="001"][data-story-type="freezWithMe"]').click();
+
+  }
+  await expect.poll(() => page.evaluate(async () => { const db = await GombaFlowStorage.open(); const s = await db.read(); db.close(); return s.preferences.search; })).toBe('');
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.locator('#cue')).toHaveText('001-001-003');
+  await page.getByRole('button', { name: 'Scriptek' }).click();
+  await page.locator('[data-open="001"][data-story-type="gombaFlow"]').click();
+  await expect(page.locator('#partDetails')).toHaveText(/^#2 - /);
+  await page.reload();
+  await expect(page.locator('#partDetails')).toHaveText(/^#2 - /);
+  await page.getByRole('button', { name: 'Előző rész' }).click();
+  await expect(page.getByLabel('Felvéve', { exact: true })).toBeChecked();
+  await page.getByRole('button', { name: 'Scriptek' }).click();
+  await page.locator('[data-open="001"][data-story-type="freezWithMe"]').click();
+  await expect(page.locator('#cue')).toHaveText('001-001-003');
+  await page.getByRole('button', { name: 'Előző rész' }).click();
+  await expect(page.getByLabel('Felvéve', { exact: true })).toBeChecked();
+  await page.context().setOffline(false);
+}
+
 test('record parts and resume the offline library', async ({page}) => {
   const server=await startPwaServer();
   await page.setViewportSize({width:390,height:844});
@@ -149,6 +232,7 @@ test('record parts and resume the offline library', async ({page}) => {
   expect(state.topics['2-unlimited-claude-code-for'].recorded['1']).toBe(true);
   expect(state.topics['2-unlimited-claude-code-for'].last_part_id).toBe('2');
   expect(state.preferences.types.screen).toBe(false);
+  await verifyStoryTypes(page);
   await server.close();
 });
 
@@ -510,6 +594,8 @@ test('exchange recording checkmarks through JSON files', async ({ page }) => {
     await page.reload();
     await expect(page.locator('#status')).toHaveValue('all');
     await expect.poll(async () => (await recordedChecks()).checks).toMatchObject({ '1': true, '2': true });
+    page.removeAllListeners('dialog');
+    await verifyStoryTypes(page, true);
     await page.getByRole('button', { name: 'Pipák importja' }).click();
     await page.locator('#checkmarkFile').setInputFiles({
       name: 'invalid.json', mimeType: 'application/json',

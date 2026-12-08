@@ -11,29 +11,32 @@
     }
   }
 
-  function validatePartIds(partIds) {
-    if (!Array.isArray(partIds) || partIds.some(id => !/^(?:[1-9]\d*)$/.test(String(id))) ||
+  function validatePartIds(partIds, storyType) {
+    if (!['gombaFlow', 'freezWithMe'].includes(storyType)) throw new Error('Az export típusa érvénytelen.');
+    const pattern = storyType === 'freezWithMe' ? /^\d{3}-\d{3}-\d{3}$/ : /^[1-9]\d*$/;
+    if (!Array.isArray(partIds) || partIds.some(id => !pattern.test(String(id))) ||
         new Set(partIds.map(String)).size !== partIds.length) throw new Error('A script részazonosítói érvénytelenek.');
     return partIds.map(String);
   }
 
-  function createExport({ topicId, partIds, recorded, now = () => new Date() }) {
+  function createExport({ topicId, storyType = 'gombaFlow', partIds, recorded, now = () => new Date() }) {
     validateTopicId(topicId);
-    const ids = validatePartIds(partIds);
+    const ids = validatePartIds(partIds, storyType);
     if (!isRecord(recorded) || typeof now !== 'function') throw new Error('Az export adatai érvénytelenek.');
     const date = now();
     if (!(date instanceof Date) || !Number.isFinite(date.getTime())) throw new Error('Az export dátuma érvénytelen.');
     const checks = {};
     for (const id of ids) checks[id] = recorded[id] === true;
-    return { schema_version: 1, topic_id: topicId, exported_at: date.toISOString(), recorded: checks };
+    return { ...(storyType === 'freezWithMe' ? { storyType } : {}), schema_version: 1, topic_id: topicId, exported_at: date.toISOString(), recorded: checks };
   }
 
-  function validateImport(payload, { topicId, partIds }) {
+  function validateImport(payload, { topicId, storyType = 'gombaFlow', partIds }) {
     validateTopicId(topicId);
-    const ids = validatePartIds(partIds);
+    const ids = validatePartIds(partIds, storyType);
     if (!isRecord(payload) || payload.schema_version !== 1 || !isRecord(payload.recorded)) {
       throw new Error('Az import séma nem támogatott.');
     }
+    if ((payload.storyType === undefined ? 'gombaFlow' : payload.storyType) !== storyType) throw new Error('Az import másik típushoz tartozik.');
     if (payload.topic_id !== topicId) throw new Error('Az import másik témához tartozik.');
     if (typeof payload.exported_at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(payload.exported_at) ||
         !Number.isFinite(Date.parse(payload.exported_at)) || new Date(payload.exported_at).toISOString() !== payload.exported_at) {
@@ -44,7 +47,7 @@
       if (!allowed.has(id)) throw new Error(`Ismeretlen részazonosító: ${id}`);
       if (typeof value !== 'boolean') throw new Error('Minden felvételi érték csak boolean lehet.');
     }
-    return { schema_version: 1, topic_id: topicId, exported_at: payload.exported_at, recorded: { ...payload.recorded } };
+    return { ...(storyType === 'freezWithMe' ? { storyType } : {}), schema_version: 1, topic_id: topicId, exported_at: payload.exported_at, recorded: { ...payload.recorded } };
   }
 
   function mergeRecorded(local, incoming) {

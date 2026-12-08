@@ -5,6 +5,7 @@ let parts = [],
     index = -1,
     recorded = new Set(),
     types = { narration: true, screen: true, note: true };
+let currentStoryType = 'gombaFlow';
 let currentTopic = null,
     currentPrefs = null,
     displayedPartKey = null,
@@ -28,8 +29,11 @@ async function send(action) {
     if (!result || result.ok === false) {
         throw Error(result?.error || "A mentés nem sikerült");
     }
-    if (result.state?.topics) savedTopics = Object.keys(result.state.topics);
+    if (result.state?.topics) savedTopics = libraryTopics(result.state);
     return result;
+}
+function libraryTopics(state) {
+    return [...Object.keys(state.topics || {}).map(topicId => ({topicId, storyType: 'gombaFlow'})), ...Object.keys(state.freezWithMeTopics || {}).map(topicId => ({topicId, storyType: 'freezWithMe'}))];
 }
 function preferences() {
     return {
@@ -51,6 +55,7 @@ async function savePreferences() {
     await send({
         type: "preferences",
         topicId: currentTopic,
+        storyType: currentStoryType,
         value: preferences(),
     });
 }
@@ -77,12 +82,13 @@ function matches() {
 window.viewerOpen = (markdown, saved = {}) => {
     const parsed = core.parseScript(markdown);
     currentTopic = parsed.topicId;
+    currentStoryType = parsed.storyType;
     currentPrefs = saved.preferences || null;
     savedTopics = saved.topics || [];
     recorded = new Set(
         Object.entries(saved.recorded || {}).filter(([, value]) =>
             value === true
-        ).map(([id]) => Number(id)),
+        ).map(([id]) => parsed.storyType === 'freezWithMe' ? id : Number(id)),
     );
     types = {
         narration: true,
@@ -103,7 +109,7 @@ window.viewerOpen = (markdown, saved = {}) => {
         $(id).replaceChildren(new Option("Minden " + label, "all"));
         fillFilter(
             id,
-            [...new Set(parts.map((p) => p[id]))],
+            [...new Set(parts.map((p) => p[id]).filter(Boolean))],
             id === "location" ? (v) => "Helyszín " + v : null,
         );
     }
@@ -139,15 +145,13 @@ window.viewerShowLibrary = (view = {}) => {
     const list = view.topics || [];
     $("content").innerHTML = `<div class=\"empty\"><h1>Scriptek</h1>${
         list.length
-            ? list.map((id) =>
-                `<section class=\"block\"><strong>${
-                    escapeHTML(id)
-                }</strong><div><button data-open=\"${
-                    escapeHTML(id)
-                }\">Megnyitás</button> <button data-delete=\"${
-                    escapeHTML(id)
-                }\">Törlés</button></div></section>`
-            ).join("")
+            ? list.map((item) => {
+                const id = typeof item === "string" ? item : item.topicId;
+                const storyType = typeof item === "string" ? "gombaFlow" : item.storyType;
+                return `<section class="block"><strong>${escapeHTML(id)} · ${escapeHTML(storyType)}</strong>
+                    <div><button data-open="${escapeHTML(id)}" data-story-type="${escapeHTML(storyType)}">Megnyitás</button>
+                    <button data-delete="${escapeHTML(id)}" data-story-type="${escapeHTML(storyType)}">Törlés</button></div></section>`;
+            }).join("")
             : "<p>Nincs mentett script</p>"
     }<button id=\"pickScript\">Másik MD megnyitása…</button></div>`;
     $("partDetails").hidden = true;
@@ -160,16 +164,17 @@ window.viewerShowLibrary = (view = {}) => {
             window.viewerHost.send({
                 type: "open-topic",
                 topicId: b.dataset.open,
+                storyType: b.dataset.storyType,
             }).catch(window.viewerShowError)
     );
     document.querySelectorAll("[data-delete]").forEach((b) =>
         b.onclick = () => {
             const id = b.dataset.delete;
-            window.viewerHost.send({ type: "delete", topicId: id }).then(
+            window.viewerHost.send({ type: "delete", topicId: id, storyType: b.dataset.storyType }).then(
                 (a) => {
                     if (a.state) {
                         window.viewerShowLibrary({
-                            topics: Object.keys(a.state.topics || {}),
+                            topics: libraryTopics(a.state),
                         });
                     }
                 },
@@ -216,7 +221,7 @@ function render() {
     const partDetails = $("partDetails");
     partDetails.hidden = !p;
     partDetails.textContent = p
-        ? `#${p.id} - ${p.chapter} · ${p.clip} · Helyszín ${p.location}`
+        ? `#${p.id} - ${p.chapter} · ${p.clip}${p.location ? ` · Helyszín ${p.location}` : ""}`
         : "";
     $("content").innerHTML = p
         ? `${
@@ -251,11 +256,12 @@ function render() {
     ).join("");
     document.querySelectorAll(".result").forEach((b) =>
         b.onclick = async () => {
-            const target = parts.find((x) => x.id === +b.dataset.id);
+            const target = parts.find((x) => String(x.id) === b.dataset.id);
             try {
                 await send({
                     type: "cursor",
                     topicId: currentTopic,
+        storyType: currentStoryType,
                     id: String(target.id),
                 });
                 index = parts.indexOf(target);
@@ -278,7 +284,7 @@ function render() {
             }
         };
     }
-    const key = p ? currentTopic + ":" + p.id : null;
+    const key = p ? currentStoryType + ":" + currentTopic + ":" + p.id : null;
     if (key !== displayedPartKey) {
         displayedPartKey = key;
         reader.scrollTop = 0;
@@ -293,6 +299,7 @@ async function move(delta) {
         await send({
             type: "cursor",
             topicId: currentTopic,
+        storyType: currentStoryType,
             id: String(target.id),
         });
         index = parts.indexOf(target);
@@ -309,6 +316,7 @@ $("record").onchange = async () => {
         await send({
             type: "record",
             topicId: currentTopic,
+        storyType: currentStoryType,
             id: String(part.id),
             value,
         });
@@ -321,6 +329,7 @@ $("record").onchange = async () => {
                 await send({
                     type: "cursor",
                     topicId: currentTopic,
+        storyType: currentStoryType,
                     id: String(next.id),
                 });
             }

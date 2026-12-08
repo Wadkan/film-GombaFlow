@@ -20,6 +20,26 @@ Ez a központi lista a teljes tagkészlet. Más tagtípust ne vezess be.
 - `<production-note>` — opcionális, nem felolvasandó háttér-, ellenőrzési vagy
   technikai megjegyzés; csak szükség esetén szerepeljen.
 
+### Közös olvasóformátum
+
+A fejléc `storyType` mezője egyszer szerepelhet: `gombaFlow` vagy `freezWithMe`.
+Hiányában a régi tagelt script `gombaFlow`. A páros tagek és a
+`## Script nézői sorrendben`, `### [fejezetszám] — [cím]` szerkezet közös.
+A kötelező `<narration>` és `<screen-action>` blokk üres is lehet.
+
+- `gombaFlow`: pozitív egész script-ID, kötelező varázsszó és nem üres
+  `location`; kliptípusok: `talking head`, `b-roll`, `animation`. Az alábbi
+  felvételi és vágói szabályok erre a változatra vonatkoznak.
+- `freezWithMe`: a `Témaazonosító` a meglévő háromjegyű történetszám,
+  az `Alapértelmezett timeline` a történet címe. A teljes, egyedi
+  `script-id` alakja `[0-9]{3}-[0-9]{3}-[0-9]{3}`, vezető nullákkal;
+  a `<spoken-cue>` pontosan ez az azonosító. A varázsszó és a `location`
+  elhagyható. Kliptípusok: `talking head`, `on-location speech`, `b-roll`.
+  A beszéd eredeti szövege a `<narration>`, a B-roll leírása és a meglévő
+  helyszíni akció a `<screen-action>` blokkba kerül. A számozás szabályait
+  a scriptwriter `rules/story_filename_id.md` fájlja adja; a jóváhagyott
+  változat külön kért számozásáig a fejezet és rész helyőrző marad.
+
 ### Felvételi jelölések
 
 - Generáláskor olvasd be a [központi beállítás](../../../../recording-config.json)
@@ -150,6 +170,7 @@ A vágó az átadási blokkból hivatkozott jelen szerződést alkalmazza.
 
 # Forgatási script — [téma címe]
 
+- storyType: gombaFlow
 - Témaazonosító: [a projekthez már kiosztott topic-id, például 1-rovid-cim]
 - Bemeneti változatok és briefjóváhagyás: [futtatói referenciák]
 - Javítási kör review-referenciája: [referencia / első változat]
