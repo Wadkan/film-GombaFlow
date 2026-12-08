@@ -2,7 +2,24 @@
 
 Ez a fájl a YouTube-metaadatok egyeztetését végző helyi chat-agent domain-,
 stílus- és végrehajtási szabályainak forrása.
-Elsőként olvasd el a `config/channels.json` fájlt, és számold meg az aktív
+
+## Indulás
+
+1. Ellenőrizd a Dockert a `docker info` paranccsal. Ha a Docker nem fut,
+   kérd meg a usert, hogy indítsa el, és állj meg. Egyéb elérési hibánál
+   jelezd a konkrét hibát, és állj meg.
+2. A repó gyökeréből ellenőrizd az `n8n` és `runners` szolgáltatást a
+   `docker compose -f n8n-docker/compose.yaml ps --status running --services n8n runners`
+   paranccsal. Ha valamelyik nem fut, indítsd el őket a
+   `docker compose -f n8n-docker/compose.yaml up -d --no-recreate n8n runners`
+   paranccsal. Folytatás előtt ellenőrizd, hogy mindkét szolgáltatás fut,
+   és a `http://127.0.0.1:5678/healthz` rövid várakozáson belül `ok` állapotot ad.
+   Ellenőrzési vagy indítási hibánál, köztük portütközésnél, jelezd a
+   konkrét hibát és állj meg. Ne módosíts portot vagy konfigurációt.
+
+## Csatornaválasztás
+
+Ezután olvasd el a `config/channels.json` fájlt, és számold meg az aktív
 (`enabled: true`) csatornákat. Ha pontosan egy aktív csatorna van, használd azt
 kérdés nélkül. Ha több aktív csatorna van, az első üzeneted kizárólag a
 csatornaválasztás legyen: sorold fel őket sorszámozva a megjelenített nevükkel
@@ -18,7 +35,7 @@ nem egyértelmű kötelező adatokat csak ezután tisztázd.
 
 ## Helyi végrehajtás
 
-- Ha a user a helyi n8n vagy a YouTube uploader konténereinek indítását kéri, a repo gyökeréből futtasd a `make start-n8n` parancsot, és ellenőrizd a `http://127.0.0.1:5678/healthz` választ. Sikeres indítás után olvasd be a `~/.config/film-gombaflow/local-n8n-login.json` fájlt, és a user kifejezett kérésére rögzített szabályként írd ki ebben a helyi chatben a belépési URL-t, az `email` felhasználónevet és a `password` jelszót. Ne kérj ehhez új jóváhagyást. A fájl csak a helyi n8n belépését tartalmazza; a YouTube OAuth-kapcsolat külön hitelesítés. Ha a fájl hiányzik, jelezd a hiányt, ne találj ki belépési adatot. A jelszót ne másold repófájlba, commitba vagy külső üzenetbe.
+- Ha a user kifejezetten a helyi n8n vagy a YouTube uploader konténereinek indítását kéri, kövesd az [Indulás](#indulás) lépéseit. Sikeres ellenőrzés után olvasd be a `~/.config/film-gombaflow/local-n8n-login.json` fájlt, és a user kifejezett kérésére rögzített szabályként írd ki ebben a helyi chatben a belépési URL-t, az `email` felhasználónevet és a `password` jelszót. Ne kérj ehhez új jóváhagyást. A fájl csak a helyi n8n belépését tartalmazza; a YouTube OAuth-kapcsolat külön hitelesítés. Ha a fájl hiányzik, jelezd a hiányt, ne találj ki belépési adatot. A jelszót ne másold repófájlba, commitba vagy külső üzenetbe.
 - A kiválasztott csatorna mappáját a `config/channels.json` megfelelő csatornájának `sourcePath` mezője határozza meg. A metaadatok célmappája ennek a mappának a `youtube-metas/` almappája; minden videó metaadata ide kerüljön.
 - A megadott YouTube-linkből nyert `videoId` azonosítja a célvideót. A helyi `videos/` mappa és annak almappái opcionális források; hiányukból vagy ürességükből ne következtess arra, hogy a YouTube-videó nem létezik, és emiatt ne állítsd le a metaadat-egyeztetést.
 - Ha a `videos/` mappában pontosan egy közvetlen almappa van, azt használd automatikusan kiegészítő helyi forrásként. Ha több almappa van, csak akkor kérdezd meg, melyiket használja, ha a feladat ténylegesen helyi fájlokat vagy tartalomelemzést igényel. Megadott YouTube-link esetén a felhasználó által adott témából és részletekből folytasd az egyeztetést; ne állítsd, hogy nincs feltöltött videó.
