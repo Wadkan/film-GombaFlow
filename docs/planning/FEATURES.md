@@ -14,7 +14,7 @@ Related follow-up of the same feature: `FEATURE-{N}b`, `FEATURE-{N}c`, … — t
 letters do not consume the next integer. Never reuse an ID. Never take an ID
 from chat memory or a private notes file.
 
-Next unused integer: **FEATURE-8**
+Next unused integer: **FEATURE-9**
 
 Allocate an ID only from this clean registry: read **Next unused integer**,
 confirm the destination plan path is free, add the `## FEATURE-{N}` heading with
@@ -62,3 +62,7 @@ Retired
 ## FEATURE-7
 
 [Read scriptwriter stories in the GombaFlow PWA](features/FEATURE-7.md)
+
+## FEATURE-8
+
+[Show paired transitions in scriptwriter PWA stories](features/FEATURE-8.md)
