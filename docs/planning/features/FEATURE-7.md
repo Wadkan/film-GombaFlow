@@ -1,6 +1,6 @@
 # FEATURE-7 — Read scriptwriter stories in the GombaFlow PWA
 
-**Status:** IN PROGRESS
+**Status:** DONE
 
 ## Goal and measurable outcome
 
@@ -22,7 +22,7 @@ Open a newly numbered film-gomba-scriptwriter story directly in the GombaFlow PW
 ## MVP in scope
 
 - [x] Read and store both story types through the existing reader and offline progress features. - DONE
-- [ ] Make the scriptwriter produce the tagged story directly, using the existing identifiers and text. - TODO
+- [x] Make the scriptwriter produce the tagged story directly, using the existing identifiers and text. - DONE
 
 ## Explicitly out of scope
 
@@ -50,8 +50,8 @@ Keep the existing local import, HTML escaping, validation-before-save and transa
 1. [x] In film-GombaFlow, add **parses a tagged scriptwriter story with three-part identifiers** and **rejects mixed identifier formats** to `apps/script-viewer/tests/core.test.cjs`. Cover both story types, the legacy default, invalid or repeated type fields, missing location, leading zeroes, and invalid IDs or cues. Extend **validates exchange identity, schema, timestamp and every supplied part value before merge** in `apps/script-viewer/tests/progress.test.cjs` for same-topic cross-type rejection and full three-part IDs. Run `node --test apps/script-viewer/tests/core.test.cjs apps/script-viewer/tests/progress.test.cjs` before implementation. - DONE
 2. [x] Extend `apps/script-viewer/tests/viewer.spec.cjs` scenarios **record parts and resume the offline library** and **exchange recording checkmarks through JSON files**. Import both types with topic ID `001`, select and check different parts, reload offline, and reopen each topic to verify its own reading position and checks. Exercise type-aware checkmark exchange and the existing GombaFlow JSON. Run the focused browser command below before implementation. - DONE
 3. [x] Update the parser and the existing viewer, import, storage and progress paths in `apps/script-viewer/`. Add the `storyType` field and its two variants to the shared script template. Refactor only while green, then rerun the focused checks and `make test-pwa`. - DONE
-4. [ ] In film-gomba-scriptwriter, prepare the generation-and-parse acceptance check below using the approved viewer before changing the workflow. Run it on output from the current flow to confirm the format gap. - TODO
-5. [ ] Update `rules/story_format.md` and `skills/w_story_generate.md` to emit `storyType: freezWithMe` and use the shared template for headings and tags. Preserve the existing text, ordering and approval steps. Keep the current chapter and part number sequence and replace the numbering placeholders only when requested. Rerun the generation-and-parse check. - TODO
+4. [x] In film-gomba-scriptwriter, prepare the generation-and-parse acceptance check below using the approved viewer before changing the workflow. Run it on output from the current flow to confirm the format gap. - DONE
+5. [x] Update `rules/story_format.md` and `skills/w_story_generate.md` to emit `storyType: freezWithMe` and use the shared template for headings and tags. Preserve the existing text, ordering and approval steps. Keep the current chapter and part number sequence and replace the numbering placeholders only when requested. Rerun the generation-and-parse check. - DONE
 
 ## Automated validation
 
@@ -90,7 +90,7 @@ Unreleased: none. The local PWA reader needs no VPS work.
 
 ### Checkpoint 2 — Generate scriptwriter stories in the shared tagged format
 
-Status: TODO
+Status: APPROVED (review PASS)
 
 Repository: film-gomba-scriptwriter. Tasks 4–5. After checkpoint 1 passes review, use this plan from the film-GombaFlow checkout and perform tasks 4–5 in the sibling checkout. Review its diff and validation against this plan, record the result here, and have the user commit only the reviewed scriptwriter files in that repository. Use this manual cross-repository sequence because W-flow's registered-plan lookup is local to the target repository.
 
