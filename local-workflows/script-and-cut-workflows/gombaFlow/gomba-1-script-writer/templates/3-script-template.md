@@ -36,9 +36,12 @@ A kötelező `<narration>` és `<screen-action>` blokk üres is lehet.
   a `<spoken-cue>` pontosan ez az azonosító. A varázsszó és a `location`
   elhagyható. Kliptípusok: `talking head`, `on-location speech`, `b-roll`.
   A beszéd eredeti szövege a `<narration>`, a B-roll leírása és a meglévő
-  helyszíni akció a `<screen-action>` blokkba kerül. A számozás szabályait
-  a scriptwriter `rules/story_filename_id.md` fájlja adja; a jóváhagyott
-  változat külön kért számozásáig a fejezet és rész helyőrző marad.
+  helyszíni akció a `<screen-action>` blokkba kerül. A scriptwriter
+  `rules/story_format.md` fájlja adja az olvasható jóváhagyási Markdown
+  szerkezetét. A végső jóváhagyás után, kifejezett számozási kérésre
+  ugyanazok a fejezet- és részazonosítók kerülnek a nyomtatható Markdownba
+  és a külön PWA-exportba. Az XML-tageket a PWA-export tartalmazza.
+  A részazonosító alakját a `rules/story_filename_id.md` adja.
 
 ### Felvételi jelölések
 
