@@ -41,16 +41,14 @@ privát láthatóságot, a jóváhagyott jövőbeli publikálási időt, a cím 
 nyelvét, valamint a valósághű módosított/szintetikus tartalom jelölését állítja be.
 Az n8n nem alkalmazza a JSON `tags` értékét a YouTube-on; a meglévő YouTube-tageket
 átviszi a videófrissítéskor. A beszélt videó nyelvét az agent a külön Studio-targettel állítja be a JSON
-`defaultLanguage` értéke alapján, majd mentés után ellenőrzi:
+`defaultLanguage` értéke alapján:
 `make -C n8n-workflows/youtube-upload studio META="/teljes/út/meta.json"`.
 Ez csak a sikeres n8n-frissítés utáni `updated` JSON-t fogadja el, és nem írja azt.
 Első kézi belépés: `make -C n8n-workflows/youtube-upload login`.
 Telepítés, profil, külön gépi eredmény és a helyi tesztelés határa:
 [Studio README](../../n8n-workflows/youtube-upload/README.md).
-Ugyanebben a Studio-lépésben a záróképernyőt „1 video, 1 playlist, 1 subscribe”
-elrendezésre állítja: a videó „Best for viewer”, a playlist pedig a videó
-adatlapján beállított playlist. Mindkét Studio-módosítást mentés után ellenőrizni
-kell; az n8n válasza önmagában egyiket sem igazolja.
+A Studio-lépés végén az Ask Studio nyílik meg a kitöltött thumbnailprompttal.
+A záróképernyőt a felhasználó kézzel állítja.
 Siker csak visszaolvasással igazolt egyezés után lehet `updated`.
 A válasz tartalmazza a videó linkjét, az n8n `executionId` értékét és a megerősített
 írási lépéseket. A CLI a teljes választ `updateResult` mezőbe menti; a `status`
@@ -81,8 +79,7 @@ videófrissítést igényel; a már időzített videó tiltását nem kerüli me
 
 A visszaellenőrzés legfeljebb három körben olvassa a videómezőket és playlist-tagságot.
 A dátumot időpillanatként hasonlítja össze; a JSON-tag értékét nem ellenőrzi
-a YouTube-on, mert azt nem alkalmazza. A Studio „Video language” beállítását
-az agent külön ellenőrzi.
+a YouTube-on, mert azt nem alkalmazza. A Studio „Video language” mezőjét a külön Studio-lépés kezeli.
 Írási kérést soha nem ismétel; csak az ellenőrző olvasások ismételhetők.
 Az API-cím rögzített Google HTTPS-host, átirányítás és natív retry tiltott.
 

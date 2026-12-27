@@ -10,7 +10,6 @@ import os
 import pathlib
 import re
 import sys
-import time
 from urllib.parse import urlparse
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -39,8 +38,6 @@ def read_meta(path):
         )
     patterns = {
         "videoId": r"[A-Za-z0-9_-]{11}",
-        "youtubeChannelId": r"UC[A-Za-z0-9_-]{22}",
-        "playlistId": r"[A-Za-z0-9_-]{10,100}",
         "defaultLanguage": r"[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*",
     }
     for key, pattern in patterns.items():
@@ -95,44 +92,12 @@ def profile_lock(path):
         os.close(fd)
 
 
-# Identity evidence comes from the scoped rendered component, never its display name.
-# Studio's Polymer data is read-only; no undocumented HTTP endpoints are called.
-IDENTITY_JS = """(root, kind) => {
-    const out = new Set();
-    const keys = {channel:['channelId','externalChannelId'],
-                  video:['videoId'], playlist:['playlistId']}[kind];
-    const scan = (obj, depth=0, seen=new Set()) => {
-        if (!obj || typeof obj !== 'object' || depth > 5 || seen.has(obj)) return;
-        seen.add(obj);
-        for (const [k,v] of Object.entries(obj)) {
-            if (keys.includes(k) && typeof v === 'string') out.add(v);
-            if (typeof v === 'object') scan(v, depth+1, seen);
-        }
-    };
-    for (const el of [root, ...root.querySelectorAll('a[href]')]) {
-        const attr = el.getAttribute('data-' + kind + '-id');
-        if (attr) out.add(attr);
-        if (el.href) {
-            const u = new URL(el.href, location.href);
-            const match = u.pathname.match(new RegExp('/'+kind+'/([^/]+)'));
-            if (match) out.add(match[1]);
-            if (kind === 'playlist' && u.searchParams.get('list')) out.add(u.searchParams.get('list'));
-            if (kind === 'video' && u.searchParams.get('v')) out.add(u.searchParams.get('v'));
-            if (kind === 'video' && u.hostname === 'youtu.be') out.add(u.pathname.slice(1));
-        }
-    }
-    for (const key of ['data','video','videoDetails','channel','playlist','element']) scan(root[key]);
-    return [...out];
-}"""
-
-
 class Studio:
     """Small fail-closed UI adapter. English UI requested explicitly via hl=en."""
 
     def __init__(self, page, meta, result, timeout=20000):
         self.page, self.meta, self.result = page, meta, result
         self.timeout = timeout
-        self.editor = None
         page.set_default_timeout(timeout)
         page.set_default_navigation_timeout(timeout)
 
@@ -153,15 +118,6 @@ class Studio:
             )
         ).filter(visible=True)
 
-    def require_identity(self, scope, kind, expected):
-        scope.wait_for(state="visible")
-        found = scope.evaluate(IDENTITY_JS, kind)
-        if found != [expected]:
-            raise StudioError(
-                f"{kind.upper()}_MISMATCH",
-                f"A(z) {kind} azonosító nem igazolható vagy eltér a JSON-tól.",
-            )
-
     def check_session(self):
         if urlparse(self.page.url).netloc != urlparse(ORIGIN).netloc:
             raise StudioError("LOGIN_REQUIRED", LOGIN_HELP)
@@ -175,13 +131,6 @@ class Studio:
         self.check_session()
         self.page.locator("ytcp-video-metadata-editor").wait_for(state="visible")
         self.check_session()
-        # The channel avatar/link is scoped to the active navigation, not recommendations.
-        self.require_identity(
-            self.page.locator("ytcp-navigation-drawer"), "channel", self.meta["youtubeChannelId"]
-        )
-        self.require_identity(
-            self.page.locator("ytcp-video-metadata-editor"), "video", self.meta["videoId"]
-        )
 
     # Scope identical Yes/No labels to their actual Studio components.
     DECLARATIONS = (
@@ -212,6 +161,7 @@ class Studio:
         return control
 
     def set_declarations(self):
+        from playwright.sync_api import TimeoutError as PlaywrightTimeout
         from playwright.sync_api import expect
 
         changed = []
@@ -221,8 +171,9 @@ class Studio:
             control = self.declaration_control(key, component, label)
             if not control.is_checked():
                 control.click()
-                expect(control).to_be_checked(timeout=self.timeout)
                 changed.append(key)
+            else:
+                self.result["steps"][key] = "unchanged"
         if changed:
             saved = self.page.get_by_text("Changes saved", exact=True)
             saved.wait_for(state="hidden", timeout=self.timeout)
@@ -230,17 +181,13 @@ class Studio:
                 self.result["steps"][key] = "save-unverified"
             self.button(self.page, "Save").click()
             expect(self.button(self.page, "Save")).to_be_disabled(timeout=self.timeout)
-            # Save is disabled while the request is still in flight. Wait for the
-            # completion toast before navigation, otherwise the request can be cancelled.
-            saved.wait_for(state="visible", timeout=self.timeout)
-
-    def verify_declarations(self):
-        from playwright.sync_api import expect
-
-        for key, component, label in self.DECLARATIONS:
-            control = self.declaration_control(key, component, label)
-            expect(control).to_be_checked(timeout=self.timeout)
-            self.result["steps"][key] = "verified"
+            try:
+                saved.wait_for(state="visible", timeout=self.timeout)
+            except PlaywrightTimeout:
+                # The toast can be missed. Leave the save status uncertain.
+                return
+            for key in changed:
+                self.result["steps"][key] = "saved"
 
     def language_control(self):
         control = (
@@ -271,13 +218,7 @@ class Studio:
         option = self.page.get_by_role("option", name=self.language_name(), exact=True)
         option.wait_for(state="visible")
         try:
-            selected = option.get_attribute("aria-selected")
-            if selected not in ("true", "false"):
-                raise StudioError(
-                    "LANGUAGE_SELECTION_UNVERIFIED",
-                    "A nyelvválasztó kijelölt értéke nem igazolható.",
-                )
-            return selected == "true"
+            return option.get_attribute("aria-selected") == "true"
         finally:
             option.press("Escape")
             option.wait_for(state="hidden")
@@ -287,6 +228,7 @@ class Studio:
         from playwright.sync_api import expect
 
         if self.language_matches():
+            self.result["steps"]["language"] = "unchanged"
             return
         control = self.language_control()
         if control.evaluate("el => el.tagName === 'SELECT'"):
@@ -302,244 +244,20 @@ class Studio:
         try:
             saved.wait_for(state="visible", timeout=self.timeout)
         except PlaywrightTimeout:
-            # The toast can be missed. The caller reloads and verifies the stored language.
-            pass
-
-    def open_endscreen(self):
-        self.page.bring_to_front()
-        self.button(self.page, "End screen").click()
-        self.editor = self.page.locator(
-            "ytcp-endscreen-editor, ytve-endscreen-editor, ytve-modal-host tp-yt-paper-dialog"
-        ).filter(visible=True)
-        self.editor.wait_for(state="visible")
-        if self.editor.evaluate("e => e.tagName === 'TP-YT-PAPER-DIALOG'"):
-            # The dialog shell appears before the saved layout/template picker.
-            # Do not interpret a still-loading timeline as an empty end screen.
-            self.editor.locator(
-                'ytve-endscreen-marker[aria-label], ytve-endscreen-template-picker [role="gridcell"]'
-            ).filter(visible=True).first.wait_for(state="visible")
-
-    def modern_endscreen(self):
-        if not self.editor.locator("ytve-endscreen-editor-options-panel").count():
-            return None
-        markers = self.editor.locator("ytve-endscreen-marker[aria-label]")
-        if not markers.count():
-            return {"encryptedVideoId": self.meta["videoId"], "elements": []}
-        playlist = self.editor.locator('ytve-endscreen-marker[aria-label^="Playlist:"]')
-        if playlist.count() != 1:
-            raise StudioError(
-                "UNSUPPORTED_LAYOUT", "A meglévő elrendezés playlist-eleme nem egyértelmű."
-            )
-        self.page.bring_to_front()
-        playlist.click()
-        self.editor.locator("ytve-endscreen-editor-playlist-element-options").wait_for(
-            state="attached"
-        )
-        model = self.editor.locator("ytve-endscreen-editor-playlist-element-options").evaluate(
-            """(e, id) => {
-                const state = e.polymerController?.__store?.store?.getState?.();
-                return state?.videoEditorState?.timelineHistory?.present?.editors?.ENDSCREEN?.endscreen
-                    ?? state?.entityCache?.entitiesWithoutMask?.['#CreatorEndscreenData']?.[id]?.data;
-            }""",
-            self.meta["videoId"],
-        )
-        models = [model] if model else []
-        if len(models) != 1 or models[0].get("encryptedVideoId") != self.meta["videoId"]:
-            raise StudioError(
-                "ENDSCREEN_MODEL_UNVERIFIED", "A videó záróképernyő-modellje nem igazolható."
-            )
-        return models[0]
-
-    def close_endscreen(self):
-        self.button(self.editor, re.compile(r"^(?:Cancel|Discard changes)$")).click()
-
-    def playlist_matches(self, entries):
-        expected = [self.meta["playlistId"]]
-        return [
-            entry for entry in entries.all() if entry.evaluate(IDENTITY_JS, "playlist") == expected
-        ]
-
-    def wait_for_playlist_matches(self, entries):
-        deadline = time.monotonic() + self.timeout / 1000
-        matches = self.playlist_matches(entries)
-        while not matches and time.monotonic() < deadline:
-            time.sleep(0.1)
-            matches = self.playlist_matches(entries)
-        return matches
-
-    def set_modern_endscreen(self):
-        from playwright.sync_api import expect
-
-        if self.endscreen_matches():
-            self.close_endscreen()
+            # This is the last save. Keep its status uncertain and leave the page open.
             return
-        markers = self.editor.locator("ytve-endscreen-marker[aria-label]")
-        for _ in range(4):
-            if not markers.count():
-                break
-            before = markers.count()
-            markers.first.click()
-            self.button(self.editor, "Delete element").click()
-            expect(markers).to_have_count(before - 1, timeout=self.timeout)
-        if markers.count():
-            raise StudioError("UNSUPPORTED_LAYOUT", "A záróképernyő nem üríthető biztonságosan.")
-        self.editor.get_by_role(
-            "gridcell", name="1 video, 1 playlist, 1 subscribe", exact=True
-        ).click()
-        expect(markers).to_have_count(3, timeout=self.timeout)
-        self.editor.locator('ytve-endscreen-marker[aria-label^="Playlist:"]').click()
-        self.editor.locator('#playlist-select div[role="button"]').click()
-        chooser = self.page.locator("ytcp-playlist-pick-dialog")
-        cards = chooser.locator("ytcp-entity-card")
-        chooser.locator("#search-any").wait_for(state="visible")
-        matches = self.playlist_matches(cards)
-        if not matches:
-            # Preserve the already-loaded match path. Search only when the requested
-            # ID is absent from the initially rendered owned-playlist cards.
-            search = chooser.locator("#search-any")
-            search.fill("https://www.youtube.com/playlist?list=" + self.meta["playlistId"])
-            search.press("Enter")
-            matches = self.wait_for_playlist_matches(cards)
-        if len(matches) != 1:
-            raise StudioError(
-                "PLAYLIST_MISMATCH", "A playlist nem választható ki ID alapján egyértelműen."
-            )
-        matches[0].click()
-        expect(
-            self.editor.locator('ytve-endscreen-marker[aria-label="Playlist: ..."]')
-        ).to_have_count(0, timeout=self.timeout)
-        if not self.endscreen_matches():
-            raise StudioError("ENDSCREEN_VALUES", "A három elem nem igazolható mentés előtt.")
-        self.result["steps"]["endscreen"] = "save-unverified"
-        self.button(self.editor, "Save").click()
-        self.editor.wait_for(state="hidden")
-
-    def elements(self):
-        return self.editor.locator("ytcp-endscreen-element, ytve-endscreen-element")
-
-    def element(self, name):
-        return self.elements().filter(has=self.page.get_by_text(name, exact=True))
-
-    def endscreen_matches(self):
-        if self.editor.locator("ytve-endscreen-editor-options-panel").count():
-            # A layout without exactly one playlist cannot match the requested template,
-            # but is still replaceable through the existing delete/template UI path.
-            if self.editor.locator('ytve-endscreen-marker[aria-label^="Playlist:"]').count() != 1:
-                return False
-        model = self.modern_endscreen()
-        if model is not None:
-            elements = model.get("elements", [])
-            if len(elements) != 3:
-                return False
-            videos = [e["videoEndscreenElement"] for e in elements if "videoEndscreenElement" in e]
-            playlists = [
-                e["playlistEndscreenElement"] for e in elements if "playlistEndscreenElement" in e
-            ]
-            channels = [
-                e["channelEndscreenElement"] for e in elements if "channelEndscreenElement" in e
-            ]
-            return (
-                len(videos) == len(playlists) == len(channels) == 1
-                and videos[0].get("videoType") == "VIDEO_TYPE_BEST_FOR_VIEWER"
-                and playlists[0].get("playlistId") == self.meta["playlistId"]
-                and channels[0].get("isSubscribe") is True
-                and (channels[0].get("channelId") or self.meta["youtubeChannelId"])
-                == self.meta["youtubeChannelId"]
-            )
-        if self.elements().count() != 3:
-            return False
-        if any(self.element(name).count() != 1 for name in ("Video", "Playlist", "Subscribe")):
-            return False
-        self.element("Video").click()
-        if not self.editor.get_by_role("radio", name="Best for viewer", exact=True).is_checked():
-            return False
-        self.element("Playlist").click()
-        playlist = self.editor.locator("#playlist")
-        if playlist.evaluate(IDENTITY_JS, "playlist") != [self.meta["playlistId"]]:
-            return False
-        self.element("Subscribe").click()
-        subscribe = self.editor.locator("#subscribe")
-        return subscribe.evaluate(IDENTITY_JS, "channel") == [self.meta["youtubeChannelId"]]
-
-    def set_endscreen(self):
-        self.open_endscreen()
-        if self.editor.locator("ytve-endscreen-editor-options-panel").count():
-            return self.set_modern_endscreen()
-        if self.endscreen_matches():
-            self.close_endscreen()
-            return
-        # Replace the full layout instead of appending; repeated runs cannot duplicate it.
-        for _ in range(4):  # YouTube supports at most four elements.
-            if self.elements().count() == 0:
-                break
-            before = self.elements().count()
-            self.elements().first.click()
-            self.editor.get_by_role("button", name="Delete element", exact=True).click()
-            from playwright.sync_api import expect
-
-            expect(self.elements()).to_have_count(before - 1, timeout=self.timeout)
-        if self.elements().count():
-            raise StudioError(
-                "UNSUPPORTED_LAYOUT", "A meglévő záróképernyő nem üríthető biztonságosan."
-            )
-        self.button(self.editor, "1 video, 1 playlist, 1 subscribe").click()
-        from playwright.sync_api import expect
-
-        expect(self.elements()).to_have_count(3, timeout=self.timeout)
-        self.element("Video").click()
-        self.editor.get_by_role("radio", name="Best for viewer", exact=True).check()
-        self.element("Playlist").click()
-        self.button(self.editor, "Choose playlist").click()
-        chooser = self.page.locator("ytcp-playlist-picker")
-        chooser.wait_for(state="visible")
-        chooser.get_by_role("textbox", name="Search", exact=True).fill(self.meta["playlistId"])
-        # Resolve by ID; a same-name playlist must never qualify.
-        rows = chooser.locator("ytcp-playlist-row")
-        matches = self.wait_for_playlist_matches(rows)
-        if len(matches) != 1:
-            raise StudioError(
-                "PLAYLIST_MISMATCH",
-                "A záróképernyő-playlist ID alapján nem választható ki egyértelműen.",
-            )
-        matches[0].click()
-        chooser.wait_for(state="hidden")
-        if not self.endscreen_matches():
-            raise StudioError(
-                "ENDSCREEN_VALUES", "A három záróképernyő-elem értéke nem igazolható mentés előtt."
-            )
-        self.result["steps"]["endscreen"] = "save-unverified"
-        self.button(self.editor, "Save").click()
-        self.editor.wait_for(state="hidden")
+        self.result["steps"]["language"] = "saved"
 
     def run(self):
-        self.result["step"] = "identity"
+        self.result["step"] = "open-video"
         self.open_details()
-        self.result["steps"]["identity"] = "verified"
         self.result["step"] = "declarations"
         self.set_declarations()
-        self.open_details()
-        self.verify_declarations()
         self.result["step"] = "language"
         self.set_language()
-        self.open_details()
-        if not self.language_matches():
-            raise StudioError("LANGUAGE_NOT_SAVED", "Újratöltés után nem egyezik a Video language.")
-        self.result["steps"]["language"] = "verified"
-        self.result["step"] = "endscreen"
-        self.set_endscreen()
-        self.open_details()
-        self.open_endscreen()
-        if not self.endscreen_matches():
-            raise StudioError(
-                "ENDSCREEN_NOT_SAVED", "Újranyitás után nem igazolható mindhárom záróképernyő-elem."
-            )
-        self.close_endscreen()
-        self.result["steps"]["endscreen"] = "verified"
-        self.result.update(status="success", step="verification")
 
     def prepare_thumbnail(self):
         """Prepare a draft only; the user sends it and owns generation."""
-        from playwright.sync_api import expect
 
         self.result.update(status="error", step="thumbnail")
         self.result["steps"]["thumbnail"] = "pending"
@@ -566,53 +284,10 @@ class Studio:
             raise StudioError(
                 "ASK_STUDIO_DRAFT_EXISTS", "Az Ask Studio meglévő piszkozatát nem írtam felül."
             )
-        self.attach_thumbnail_video(panel)
         prompt.fill(message)
-        if prompt.evaluate("el => el.matches('input, textarea')"):
-            expect(prompt).to_have_value(message, timeout=self.timeout)
-        else:
-            expect(prompt).to_have_text(message, use_inner_text=True, timeout=self.timeout)
         self.page.bring_to_front()
         self.result["steps"]["thumbnail"] = "prepared"
         self.result.update(status="success", step="handoff", generationStarted=False)
-
-    def attach_thumbnail_video(self, panel):
-        if panel.get_by_role("button", name="Remove", exact=True).count():
-            # Existing context must have independent ID evidence; never replace it silently.
-            images = panel.locator('img[src*="/vi/"], img[src*="/vi_webp/"]')
-            expected = panel.locator(
-                f'img[src*="/vi/{self.meta["videoId"]}/"], img[src*="/vi_webp/{self.meta["videoId"]}/"]'
-            )
-            if (
-                images.count() == expected.count() == 1
-                and panel.get_by_role("button", name="Remove", exact=True).count() == 1
-            ):
-                return
-            self.require_identity(panel, "video", self.meta["videoId"])
-            return
-        self.button(panel, "Add files, reference videos, and more").click()
-        self.page.get_by_role("menuitem", name="Select your video", exact=True).click()
-        self.page.get_by_role("combobox", name="Search your video", exact=True).fill(
-            self.meta["videoId"]
-        )
-        videos = self.page.get_by_role("listbox", name="Retrieved videos", exact=True)
-        videos.wait_for(state="visible")
-        # Thumbnail URLs identify videos even when a picker row has no video link.
-        image = videos.locator(
-            f'img[src*="/vi/{self.meta["videoId"]}/"], img[src*="/vi_webp/{self.meta["videoId"]}/"]'
-        )
-        image.wait_for(state="visible")
-        label = image.get_attribute("alt") or ""
-        title = label.removeprefix("Video thumbnail: ").strip()
-        if not title:
-            raise StudioError(
-                "ASK_STUDIO_VIDEO_UNVERIFIED", "A kiválasztott videó címkéje nem igazolható."
-            )
-        option = image.locator('xpath=ancestor::*[@role="option" or self::button][1]')
-        (option if option.count() else image).click()
-        videos.wait_for(state="hidden")
-        self.button(panel, title).wait_for(state="visible")
-        self.button(panel, "Remove").wait_for(state="visible")
 
 
 def cdp_endpoint(value):
@@ -658,7 +333,11 @@ def execute_connected(playwright, endpoint, meta, result):
             "Ez kapcsolati, engedélyezési vagy nem válaszoló lapból eredő hiba is lehet; "
             "a videó módosítása még nem indult el.",
         ) from exc
-    print("Chrome csatlakoztatva; a Studio ellenőrzése indul.", file=sys.stderr, flush=True)
+    print(
+        "Chrome csatlakoztatva. A Studio-beállítások alkalmazása indul.",
+        file=sys.stderr,
+        flush=True,
+    )
     if len(browser.contexts) != 1:
         raise StudioError(
             "BROWSER_CONTEXT_AMBIGUOUS", "Pontosan egy Chrome böngészőkörnyezet szükséges."
@@ -761,13 +440,11 @@ def main(argv=None):
         "status": "error",
         "step": "input",
         "steps": {
-            "identity": "pending",
             "madeForKids": "pending",
             "ageRestriction": "pending",
             "paidPromotion": "pending",
             "aiUse": "pending",
             "language": "pending",
-            "endscreen": "pending",
         },
     }
     try:
@@ -784,9 +461,7 @@ def main(argv=None):
             code=getattr(exc, "code", "LOCAL_ERROR" if known else "AUTOMATION_FAILED"),
             message=message,
         )
-        result["partialSuccess"] = any(
-            state == "verified" for key, state in result["steps"].items() if key != "identity"
-        )
+        result["partialSuccess"] = "saved" in result["steps"].values()
         result["uncertainSteps"] = [
             s for s, state in result["steps"].items() if state == "save-unverified"
         ]

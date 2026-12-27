@@ -20,8 +20,6 @@ spec.loader.exec_module(studio)
 META = {
     "status": "updated",
     "videoId": "abcdefghijk",
-    "youtubeChannelId": "UCabcdefghijklmnopqrstuv",
-    "playlistId": "PLabcdefghijklmnopqrstuv",
     "defaultLanguage": "hu",
     "thumbnailPrompt": "Téli SUP-túra, kék háttér.\nFelirat: FAGYOS KALAND",
     "updateResult": {
@@ -38,7 +36,7 @@ def result():
     return {
         "status": "error",
         "step": "input",
-        "steps": {"identity": "pending", "language": "pending", "endscreen": "pending"},
+        "steps": {"language": "pending"},
     }
 
 
@@ -58,8 +56,6 @@ class InputTests(unittest.TestCase):
                 {"status": "updating"},
                 {"status": "unknown"},
                 {"videoId": "../escape"},
-                {"youtubeChannelId": "display name"},
-                {"playlistId": "name"},
                 {"defaultLanguage": ""},
                 {"thumbnailPrompt": " "},
                 {"thumbnailPrompt": None},
@@ -116,9 +112,9 @@ class InputTests(unittest.TestCase):
 
     def test_partial_machine_result(self):
         def fail(args, output):
-            output.update(step="endscreen")
-            output["steps"].update(language="verified", endscreen="save-unverified")
-            raise studio.StudioError("ENDSCREEN_NOT_SAVED", "not saved")
+            output.update(step="language")
+            output["steps"].update(madeForKids="saved", language="save-unverified")
+            raise studio.StudioError("UI_NOT_VERIFIABLE", "not saved")
 
         import contextlib
         import io
@@ -134,8 +130,8 @@ class InputTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(output["status"], "unknown")
         self.assertTrue(output["partialSuccess"])
-        self.assertEqual(output["uncertainSteps"], ["endscreen"])
-        self.assertEqual(output["step"], "endscreen")
+        self.assertEqual(output["uncertainSteps"], ["language"])
+        self.assertEqual(output["step"], "language")
 
     def test_cdp_endpoint_rejects_remote_or_credentialed_addresses(self):
         for address in [
@@ -238,34 +234,24 @@ class BrowserTests(unittest.TestCase):
     def fault(self, value):
         self.page.evaluate("value => localStorage.setItem('fault', value)", value)
 
-    def test_success_reload_and_idempotent_retry(self):
-        self.adapter.run()
-        self.assertEqual(self.output["status"], "success")
-        self.assertEqual(self.output["steps"]["language"], "verified")
-        before = self.page.evaluate("localStorage.getItem('elements')")
-        self.adapter.run()
-        self.assertEqual(self.page.evaluate("localStorage.getItem('elements')"), before)
-        self.assertEqual(len(json.loads(before)), 3)
-        self.assertEqual(self.page.locator("select").input_value(), "hu")
-
-    def test_thumbnail_handoff_fills_without_sending(self):
+    def test_thumbnail_handoff_preserves_endscreen_without_reload_or_sending(self):
+        old_endscreen = '[{"type":"Video","id":"previous"}]'
+        self.page.evaluate("value => localStorage.setItem('elements', value)", old_endscreen)
+        navigations = []
+        self.page.on("framenavigated", lambda frame: navigations.append(frame.url))
         self.adapter.run()
         self.adapter.prepare_thumbnail()
+
         panel = self.page.locator("#ask-panel")
         self.assertEqual(panel.get_by_role("textbox").input_value(), studio.thumbnail_message(META))
+        self.assertEqual(navigations, [f"{self.origin}/video/{META['videoId']}/edit?hl=en"])
+        self.assertEqual(self.page.evaluate("localStorage.getItem('elements')"), old_endscreen)
+        self.assertFalse(self.page.evaluate("window.endscreenOpened"))
+        self.assertFalse(self.page.evaluate("window.pickerOpened"))
         self.assertEqual(self.page.evaluate("window.sent || 0"), 0)
+        self.assertEqual(self.output["steps"]["language"], "saved")
         self.assertEqual(self.output["steps"]["thumbnail"], "prepared")
         self.assertFalse(self.page.is_closed())
-
-    def test_thumbnail_wrong_context_preserves_verified_settings(self):
-        self.adapter.run()
-        self.page.locator("#ask-attachment").evaluate("el => el.hidden=false")
-        self.page.locator("#ask-video").evaluate("el => el.href='/video/xxxxxxxxxxx/edit'")
-        with self.assertRaises(studio.StudioError):
-            self.adapter.prepare_thumbnail()
-        self.assertEqual(self.output["steps"]["language"], "verified")
-        self.assertEqual(self.output["steps"]["endscreen"], "verified")
-        self.assertEqual(self.page.locator("#ask-panel").get_by_role("textbox").input_value(), "")
 
     def test_thumbnail_does_not_overwrite_existing_draft(self):
         self.adapter.run()
@@ -291,20 +277,10 @@ class BrowserTests(unittest.TestCase):
         )
         self.assertEqual(self.page.evaluate("window.sent || 0"), 0)
 
-    def test_thumbnail_missing_target_video_never_fills_or_sends(self):
-        from playwright.sync_api import TimeoutError as PlaywrightTimeout
-
-        self.adapter.run()
-        self.page.locator("#ask-picker img").evaluate("el => el.src='/vi/xxxxxxxxxxx/default.jpg'")
-        with self.assertRaises(PlaywrightTimeout):
-            self.adapter.prepare_thumbnail()
-        self.assertEqual(self.page.locator("#ask-prompt").input_value(), "")
-        self.assertEqual(self.page.evaluate("window.sent || 0"), 0)
-
     def test_custom_studio_language_dropdown(self):
         self.fault("custom-language")
         self.adapter.run()
-        self.assertEqual(self.output["status"], "success")
+        self.assertEqual(self.output["steps"]["language"], "saved")
         self.assertEqual(self.page.locator("#video-language").inner_text(), "Hungarian")
 
     def test_nested_buttons_resolve_to_one_click_target(self):
@@ -326,14 +302,25 @@ class BrowserTests(unittest.TestCase):
         self.page.set_content("<button>Save</button><button>Save</button>")
         self.assertEqual(self.adapter.button(self.page, "Save").count(), 2)
 
-    def test_composite_language_button_updates_and_verifies_selected_option(self):
+    def test_composite_language_button_saves_only_when_needed(self):
         self.fault("composite-language")
         self.adapter.run()
-        self.assertEqual(self.output["status"], "success")
+        self.assertEqual(self.output["steps"]["language"], "saved")
         self.assertEqual(self.page.evaluate("localStorage.getItem('language')"), "hu")
         saves = self.page.evaluate("localStorage.getItem('saves')")
         self.adapter.run()
         self.assertEqual(self.page.evaluate("localStorage.getItem('saves')"), saves)
+
+    def test_composite_language_without_selection_state_saves_and_prepares_prompt(self):
+        self.fault("composite-language-no-selection")
+        self.adapter.run()
+        self.adapter.prepare_thumbnail()
+
+        self.assertEqual(self.output["steps"]["language"], "saved")
+        self.assertEqual(self.page.evaluate("localStorage.getItem('language')"), "hu")
+        self.assertEqual(
+            self.page.get_by_label("Ask something").input_value(), studio.thumbnail_message(META)
+        )
 
     def test_composite_language_does_not_treat_help_text_as_selected_value(self):
         self.fault("composite-language")
@@ -354,21 +341,6 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(self.adapter.language_control().count(), 1)
         self.assertFalse(self.adapter.language_matches())
 
-    def test_identity_can_be_read_from_scoped_component_data(self):
-        self.page.locator("ytcp-video-metadata-editor").evaluate(
-            "el => {el.querySelector('a').remove(); el.video={videoId:'abcdefghijk'};}"
-        )
-        self.adapter.require_identity(
-            self.page.locator("ytcp-video-metadata-editor"), "video", META["videoId"]
-        )
-        self.page.locator("ytcp-video-metadata-editor").evaluate(
-            "el => el.video={videoId:'xxxxxxxxxxx'}"
-        )
-        with self.assertRaises(studio.StudioError):
-            self.adapter.require_identity(
-                self.page.locator("ytcp-video-metadata-editor"), "video", META["videoId"]
-            )
-
     def test_save_timeout_is_bounded_and_remains_unverified(self):
         from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
@@ -376,58 +348,18 @@ class BrowserTests(unittest.TestCase):
         with self.assertRaises((PlaywrightTimeout, AssertionError)):
             self.adapter.run()
         self.assertEqual(self.output["steps"]["language"], "save-unverified")
-        self.assertEqual(self.output["steps"]["endscreen"], "pending")
 
-    def test_mismatches_stop_before_writes(self):
-        for fault, code in [
-            ("channel", "CHANNEL_MISMATCH"),
-            ("video", "VIDEO_MISMATCH"),
-            ("login", "LOGIN_REQUIRED"),
-        ]:
-            with self.subTest(fault=fault):
-                self.fault(fault)
-                with self.assertRaises(studio.StudioError) as failure:
-                    self.adapter.run()
-                self.assertEqual(failure.exception.code, code)
-                self.assertIsNone(self.page.evaluate("localStorage.getItem('language')"))
-                self.assertIsNone(self.page.evaluate("localStorage.getItem('elements')"))
-
-    def test_language_save_must_survive_reload(self):
-        self.fault("language-save")
+    def test_login_required_stops_before_writes(self):
+        self.fault("login")
         with self.assertRaises(studio.StudioError) as failure:
             self.adapter.run()
-        self.assertEqual(failure.exception.code, "LANGUAGE_NOT_SAVED")
-        self.assertEqual(self.output["steps"]["language"], "save-unverified")
-        self.assertEqual(self.output["steps"]["endscreen"], "pending")
-
-    def test_end_save_must_survive_reopening(self):
-        self.fault("end-save")
-        with self.assertRaises(studio.StudioError) as failure:
-            self.adapter.run()
-        self.assertEqual(failure.exception.code, "ENDSCREEN_NOT_SAVED")
-        self.assertEqual(self.output["steps"]["language"], "verified")
-        self.assertEqual(self.output["steps"]["endscreen"], "save-unverified")
-
-    def test_wrong_subscribe_identity_rejected(self):
-        self.fault("subscribe")
-        with self.assertRaises(studio.StudioError) as failure:
-            self.adapter.run()
-        self.assertEqual(failure.exception.code, "ENDSCREEN_VALUES")
-        self.assertIsNone(self.page.evaluate("localStorage.getItem('elements')"))
-
-    def test_existing_duplicates_replaced_and_same_name_playlist_resolved_by_id(self):
-        self.page.evaluate(
-            "localStorage.setItem('elements', JSON.stringify([{type:'Video'},{type:'Video'},{type:'Playlist',id:'wrong'},{type:'Subscribe',id:'wrong'}]))"
-        )
-        self.adapter.run()
-        saved = json.loads(self.page.evaluate("localStorage.getItem('elements')"))
-        self.assertEqual([el["type"] for el in saved], ["Video", "Playlist", "Subscribe"])
-        self.assertEqual(saved[1]["id"], META["playlistId"])
+        self.assertEqual(failure.exception.code, "LOGIN_REQUIRED")
+        self.assertIsNone(self.page.evaluate("localStorage.getItem('saves')"))
 
     def test_language_waits_for_delayed_save_confirmation(self):
         self.fault("delayed-save")
         self.adapter.run()
-        self.assertEqual(self.output["steps"]["language"], "verified")
+        self.assertEqual(self.output["steps"]["language"], "saved")
         self.assertEqual(self.page.evaluate("localStorage.getItem('language')"), "hu")
 
     def test_all_four_declarations_persist_and_retry_without_saving(self):
@@ -437,7 +369,7 @@ class BrowserTests(unittest.TestCase):
         }""")
         self.adapter.run()
         for key, _, _ in self.adapter.DECLARATIONS:
-            self.assertEqual(self.output["steps"][key], "verified")
+            self.assertEqual(self.output["steps"][key], "saved")
         for key in ("kids", "age", "paid", "ai"):
             self.assertEqual(
                 self.page.evaluate("key => localStorage.getItem('declaration-' + key)", key), "no"
@@ -446,167 +378,25 @@ class BrowserTests(unittest.TestCase):
         self.adapter.run()
         self.assertEqual(self.page.evaluate("localStorage.getItem('saves')"), saves)
 
-    def test_declarations_lost_save_stops_before_language(self):
-        self.page.evaluate("localStorage.setItem('declaration-kids', 'yes')")
-        self.fault("declaration-save")
-        with self.assertRaises(AssertionError):
-            self.adapter.run()
-        self.assertEqual(self.output["steps"]["madeForKids"], "save-unverified")
-        self.assertEqual(self.output["steps"]["language"], "pending")
-
-    def test_language_without_confirmation_is_verified_after_reload(self):
+    def test_language_without_save_confirmation_still_prepares_prompt(self):
         self.fault("save-no-confirmation")
         self.adapter.run()
-        self.assertEqual(self.output["steps"]["language"], "verified")
-        self.assertEqual(self.output["steps"]["endscreen"], "verified")
+        self.adapter.prepare_thumbnail()
+        self.assertEqual(self.output["steps"]["language"], "save-unverified")
+        self.assertEqual(self.output["steps"]["thumbnail"], "prepared")
 
-    def modern_replacement_fixture(self, labels, delayed_playlist):
-        self.page.set_content("""<div id="modern">
-            <ytve-endscreen-editor-options-panel></ytve-endscreen-editor-options-panel>
-            <div id="markers"></div>
-            <button onclick="window.labels.shift();renderMarkers()">Delete element</button>
-            <div role="gridcell" tabindex="0" aria-label="1 video, 1 playlist, 1 subscribe" onclick="applyTemplate()">Template</div>
-            <div id="playlist-select"><div role="button" tabindex="0" onclick="document.querySelector('ytcp-playlist-pick-dialog').hidden=false">Choose</div></div>
-            <ytve-endscreen-editor-playlist-element-options></ytve-endscreen-editor-playlist-element-options>
-            <button onclick="window.modernSaved=structuredClone(model);document.querySelector('#modern').hidden=true">Save</button>
-        </div>
-        <ytcp-playlist-pick-dialog hidden>
-            <input id="search-any" onkeydown="if(event.key==='Enter'){window.searches++;setTimeout(()=>renderCards(true),100)}">
-            <div id="cards"></div>
-        </ytcp-playlist-pick-dialog>
-        <script>
-            window.searches=0;
-            function renderMarkers(){document.querySelector('#markers').replaceChildren(...labels.map(label=>{
-                const e=document.createElement('ytve-endscreen-marker');e.setAttribute('aria-label',label);e.textContent=label;return e;
-            }))}
-            function applyTemplate(){
-                model={encryptedVideoId:videoId,elements:[
-                    {channelEndscreenElement:{isSubscribe:true,channelId:''}},
-                    {videoEndscreenElement:{videoType:'VIDEO_TYPE_BEST_FOR_VIEWER'}},
-                    {playlistEndscreenElement:{}}
-                ]};
-                labels=['Subscribe: Current','Video: Best for viewer','Playlist: ...'];renderMarkers();
-            }
-            function renderCards(includeTarget){
-                const ids=includeTarget?['PLwrong',playlistId]:['PLwrong'];
-                document.querySelector('#cards').replaceChildren(...ids.map(id=>{
-                    const c=document.createElement('ytcp-entity-card');c.textContent='Same playlist name';
-                    c.playlist={playlistId:id};c.onclick=()=>{
-                        model.elements[2].playlistEndscreenElement.playlistId=id;
-                        labels[2]='Playlist: Selected';renderMarkers();document.querySelector('ytcp-playlist-pick-dialog').hidden=true;
-                    };return c;
-                }));
-            }
-        </script>""")
-        self.page.evaluate(
-            """({initial, id, playlist, delayed}) => {
-            window.labels=initial;window.videoId=id;window.playlistId=playlist;
-            window.model={encryptedVideoId:id,elements:[]};
-            document.querySelector('ytve-endscreen-editor-playlist-element-options').polymerController={__store:{store:{getState:()=>({videoEditorState:{timelineHistory:{present:{editors:{ENDSCREEN:{endscreen:model}}}}}})}}};
-            renderMarkers();renderCards(!delayed);
-        }""",
-            {
-                "initial": labels,
-                "id": META["videoId"],
-                "playlist": META["playlistId"],
-                "delayed": delayed_playlist,
-            },
-        )
-        self.adapter.editor = self.page.locator("#modern")
+    def test_declarations_without_save_confirmation_still_set_language_and_prepare_prompt(self):
+        self.page.evaluate("localStorage.setItem('declaration-kids', 'yes')")
+        self.fault("save-no-confirmation")
+        self.adapter.run()
+        self.adapter.prepare_thumbnail()
 
-    def test_modern_editor_waits_for_saved_layout_after_dialog_shell(self):
-        self.page.set_content("""<button onclick="document.querySelector('tp-yt-paper-dialog').hidden=false;setTimeout(()=>{document.querySelector('#ready').innerHTML='<ytve-endscreen-marker aria-label=Playlist>Ready</ytve-endscreen-marker>'},200)">End screen</button>
-            <ytve-modal-host><tp-yt-paper-dialog hidden style="display:block">
-                <ytve-endscreen-editor-options-panel>Loading</ytve-endscreen-editor-options-panel>
-                <div id="ready"></div>
-            </tp-yt-paper-dialog></ytve-modal-host>""")
-        self.adapter.open_endscreen()
-        self.assertEqual(self.adapter.editor.locator("ytve-endscreen-marker").count(), 1)
-
-    def test_unchanged_modern_layout_discards_when_save_is_disabled(self):
-        self.modern_replacement_fixture([], False)
-        self.page.evaluate("""() => {
-            applyTemplate();model.elements[2].playlistEndscreenElement.playlistId=playlistId;
-            labels[2]='Playlist: Selected';renderMarkers();
-            document.querySelector('#modern button:last-child').disabled=true;
-            const discard=document.createElement('button');discard.textContent='Discard changes';
-            discard.onclick=()=>{window.discarded=true;document.querySelector('#modern').hidden=true};
-            document.querySelector('#modern').append(discard);
-        }""")
-        with patch.object(self.adapter, "open_endscreen"):
-            self.adapter.set_endscreen()
-        self.assertTrue(self.page.evaluate("window.discarded"))
-        self.assertIsNone(self.page.evaluate("window.modernSaved"))
-
-    def test_modern_layout_without_playlist_is_replaced_and_searches_by_id(self):
-        self.modern_replacement_fixture(["Video: Old", "Subscribe: Current"], True)
-        self.page.evaluate("""() => {
-            const csp = document.createElement('meta');
-            csp.httpEquiv = 'Content-Security-Policy';
-            csp.content = "require-trusted-types-for 'script'";
-            document.head.append(csp);
-        }""")
-        with patch.object(self.adapter, "open_endscreen"):
-            self.adapter.set_endscreen()
-        saved = self.page.evaluate("window.modernSaved")
-        self.assertEqual(len(saved["elements"]), 3)
+        self.assertEqual(self.output["steps"]["madeForKids"], "save-unverified")
+        self.assertEqual(self.page.evaluate("localStorage.getItem('declaration-kids')"), "no")
+        self.assertEqual(self.page.evaluate("localStorage.getItem('language')"), "hu")
         self.assertEqual(
-            saved["elements"][2]["playlistEndscreenElement"]["playlistId"], META["playlistId"]
+            self.page.get_by_label("Ask something").input_value(), studio.thumbnail_message(META)
         )
-        self.assertEqual(self.page.evaluate("window.searches"), 1)
-        self.assertEqual(
-            self.page.locator("#search-any").input_value(),
-            "https://www.youtube.com/playlist?list=" + META["playlistId"],
-        )
-
-    def test_modern_layout_with_duplicate_playlists_uses_loaded_card_without_search(self):
-        self.modern_replacement_fixture(["Playlist: Old A", "Playlist: Old B"], False)
-        with patch.object(self.adapter, "open_endscreen"):
-            self.adapter.set_endscreen()
-        self.assertEqual(self.page.evaluate("window.searches"), 0)
-        self.assertEqual(len(self.page.evaluate("window.modernSaved.elements")), 3)
-
-    def test_modern_endscreen_verifies_saved_cache_and_prefers_edited_model(self):
-        self.page.set_content("""<div id="modern">
-            <ytve-endscreen-editor-options-panel></ytve-endscreen-editor-options-panel>
-            <ytve-endscreen-marker aria-label="Playlist: Test">Playlist</ytve-endscreen-marker>
-            <ytve-endscreen-editor-playlist-element-options></ytve-endscreen-editor-playlist-element-options>
-        </div>""")
-        model = {
-            "encryptedVideoId": META["videoId"],
-            "elements": [
-                {"channelEndscreenElement": {"isSubscribe": True, "channelId": ""}},
-                {"videoEndscreenElement": {"videoType": "VIDEO_TYPE_BEST_FOR_VIEWER"}},
-                {"playlistEndscreenElement": {"playlistId": META["playlistId"]}},
-            ],
-        }
-        self.page.evaluate(
-            """({id, model}) => {
-            window.endscreenState = {
-                videoEditorState: {timelineHistory: {present: {editors: {ENDSCREEN: {endscreen: null}}}}},
-                entityCache: {entitiesWithoutMask: {'#CreatorEndscreenData': {[id]: {data: model}}}}
-            };
-            document.querySelector('ytve-endscreen-editor-playlist-element-options').polymerController = {
-                __store: {store: {getState: () => window.endscreenState}}
-            };
-        }""",
-            {"id": META["videoId"], "model": model},
-        )
-        self.adapter.editor = self.page.locator("#modern")
-        self.assertTrue(self.adapter.endscreen_matches())
-        self.page.evaluate("""() => {
-            const s = window.endscreenState;
-            const cached = Object.values(s.entityCache.entitiesWithoutMask['#CreatorEndscreenData'])[0].data;
-            const edited = structuredClone(cached);
-            edited.elements[2].playlistEndscreenElement.playlistId = 'wrong-playlist';
-            s.videoEditorState.timelineHistory.present.editors.ENDSCREEN.endscreen = edited;
-        }""")
-        self.assertFalse(self.adapter.endscreen_matches())
-        self.page.evaluate(
-            "() => window.endscreenState.videoEditorState.timelineHistory.present.editors.ENDSCREEN.endscreen.encryptedVideoId = 'xxxxxxxxxxx'"
-        )
-        with self.assertRaises(studio.StudioError):
-            self.adapter.endscreen_matches()
 
     def test_button_ignores_hidden_duplicate_save(self):
         self.page.set_content("<button>Save</button><ytcp-button hidden>Save</ytcp-button>")

@@ -175,18 +175,16 @@ Sikeres n8n `update` után az agent a repo gyökeréből futtassa:
 make -C n8n-workflows/youtube-upload studio META="<jóváhagyott-json-teljes-útvonala>"
 ```
 
-A script a meglévő `updated` JSON-t csak olvassa: külön ellenőrzi a sikeres
-`updateResult` eredményt és a `videoId` egyezését. Az aktív csatornát és a videót ID alapján ellenőrzi.
-A videó playlist-tagságát az n8n visszaolvasása igazolja. Először beállítja a paid promotion: No, AI use: No, age restriction: No
-(nem csak 18 éven felülieknek), made for kids: No értékeket, és teljes
-újratöltés után mind a négy kijelölést igazolja. Eltérésnél ment, hibánál megáll.
-Ezután beállítja a JSON
-`defaultLanguage` szerinti „Video language” mezőt és az „1 video, 1 playlist,
-1 subscribe” záróképernyőt („Best for viewer”, JSON `playlistId`, aktuális
-csatorna), majd újratöltés/újranyitás után igazolja az értékeket.
-Ezután az Ask Studio panelen igazolja az aktuális videó kontextusát, és beilleszti a JSON `thumbnailPrompt` mezőjét egy thumbnail készítésére kérő bevezetővel. Nem küldi el a promptot. A böngészőt előtérbe hozza, jelzi a kézi átvételt, majd lekapcsolódik, a Chrome-lapot nyitva hagyja; a generálást és a kép alkalmazását a user végzi. Hiányzó vagy nem igazolható Ask Studio-kontextus esetén külön hibát jelez; az igazolt Studio-beállítások megmaradnak, az n8n update-et nem szabad újraindítani.
-A scripthez ne adj új interaktív jóváhagyást: az előzőleg megszerzett JSON-
-és alkalmazási engedély vonatkozik erre a lépésre is.
+A script a meglévő `updated` JSON-t olvassa, és a sikeres n8n-eredményből
+indul. A videó saját Studio-oldalán beállítja a Paid promotion, AI use,
+Age restriction és Made for kids mezőket a meglévő `No` alapértékekre,
+valamint a JSON `defaultLanguage` értéke alapján a „Video language” mezőt.
+A záróképernyőt a user kézzel állítja.
+
+A script ugyanarról a videóoldalról megnyitja az Ask Studiót, beilleszti a
+`thumbnailPrompt` szövegét, majd nyitva hagyja a lapot. Az Ask Studio a videóoldal
+kontextusát használja. A user küldi el a promptot, generálja és alkalmazza a képet.
+Az előzőleg megszerzett JSON- és alkalmazási engedély erre a lépésre is vonatkozik.
 
 A Studio-lépést mindig a Playwright script végzi a már futó, bejelentkezett
 Chrome-hoz CDP-n kapcsolódva. A `CDP_ENDPOINT=auto` a Playwright 1.65 beépített
@@ -199,14 +197,12 @@ Lejárt belépésnél a user a meglévő Chrome-ban jelentkezzen be.
 A script nem másolja és nem indítja a napi Chrome-profilt, jelszót nem olvas.
 Részletek: [Studio README](../../../../n8n-workflows/youtube-upload/README.md).
 
-Az agent a script külön stdout JSON-eredményét értékelje. Csak `success` és
-mindkét Studio-lépés `verified`, valamint a thumbnail-lépés `prepared` eredménye jelenti az automatizált Studio-rész sikerét;
-az n8n `updated` válasza önmagában nem igazolja ezt. Hibánál nevezze meg a
-`step`, `steps`, `uncertainSteps` szerinti befejezett, hibás vagy nem igazolható
-lépést. Az eredeti metaadatokat és az `updateResult` mezőt ne írja felül.
-Privát/időzített videó záróképernyő-láthatósági tájékoztatása önmagában nem hiba.
-A helyi böngészős tesztek nem igazolják az éles Studio UI-t; éles igazolást
-csak külön engedélyezett, ténylegesen elvégzett próba után állíts.
+Az agent a script külön stdout JSON-eredményét értékelje. A
+`status: success`, `step: handoff` és `steps.thumbnail: prepared` az
+átadható promptot jelzi. Ha bármelyik beállítás `save-unverified`, jelezze,
+melyik mezőt kell kézzel ellenőrizni. Hiba esetén adja meg a videó
+Studio-linkjét és a másolható thumbnailpromptot. Új próbához a meglévő
+`updated` JSON-nal csak a Studio-lépést futtassa.
 
 Az `update` a fájl státuszát és eredményét maga menti; `updated` csak igazolt
 visszaolvasás után siker. `error`, `unknown` vagy megmaradt `updating` esetén
