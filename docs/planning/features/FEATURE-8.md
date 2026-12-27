@@ -1,6 +1,6 @@
 # FEATURE-8 — Show paired transitions in scriptwriter PWA stories
 
-**Status:** IN PROGRESS
+**Status:** DONE
 
 ## Goal and measurable outcome
 
@@ -55,7 +55,7 @@ Validate allowed attributes, side, kind, body, and duplicate tags before import 
 1. [x] In film-GombaFlow, extend `apps/script-viewer/tests/core.test.cjs` with `parses speech and motion transition pairs on their owning scriptwriter parts` and `rejects invalid transition blocks while preserving transition-free scripts`. Build paired START/END fixture variants from `tests/fixtures/001-scriptwriter.md` or a small dedicated fixture; include a fixture with speech END plus motion START on the same part and reject a repeated side. Use the existing `gombaFlow` fixture to confirm a valid transition is accepted. Assert parsed side, kind, IDs, full decoded text, unchanged narration and screen action, no extra part, legacy import, and invalid forms. Run `node --test apps/script-viewer/tests/core.test.cjs` to see the new cases fail. - DONE
 2. [x] Extend the existing browser spec `apps/script-viewer/tests/viewer.spec.cjs` with `shows speech and motion transitions in recording order`. Import paired variants through the existing viewer flow and verify both blocks render on a single part, with END before its narration and screen action and START after both. Repeat the order check with hidden narration and with empty narration plus nonempty screen action. Verify both motion IDs, full instruction text, and no block for the transition-free fixture. Run `npm --prefix apps/script-viewer run test:e2e -- tests/viewer.spec.cjs -g 'shows speech and motion transitions in recording order' --reporter=line` to see the new case fail. - DONE
 3. [x] Document the exact tag contract in the common section of the shared template. Extend `apps/script-viewer/core.js` structural validation and parsing, then `apps/script-viewer/viewer.js` and optionally `viewer.css` for the distinct block. Keep existing progress and preferences compatible, then run the focused commands and `make test-pwa`. - DONE
-4. [ ] In film-gomba-scriptwriter, after checkpoint 1 is approved and committed, keep the existing Python exporter and align speech tag placement with the reader contract if needed. Document the verified tag contract in `rules/story_format.md` and update the transition-support checks in steps 1 and 4 of `skills/w_story_pwa_export.md` to allow it. Preserve the approval, placeholder, source-change, existing-export, and atomic-write safeguards. Run the checkpoint 2 manual validation and `python3 -m pytest tests/ -q`. - TODO
+4. [x] In film-gomba-scriptwriter, after checkpoint 1 is approved and committed, keep the existing Python exporter and align speech tag placement with the reader contract if needed. Document the verified tag contract in `rules/story_format.md` and update the transition-support checks in steps 1 and 4 of `skills/w_story_pwa_export.md` to allow it. Preserve the approval, placeholder, source-change, existing-export, and atomic-write safeguards. Run the checkpoint 2 manual validation and `python3 -m pytest tests/ -q`. - DONE
 
 ## Automated validation
 
@@ -93,7 +93,7 @@ Unreleased: none. This local PWA reader change needs no VPS operator work.
 
 ### Checkpoint 2 — Export paired transitions in the shared PWA format
 
-Status: TODO
+Status: APPROVED (review PASS)
 
 Repository: film-gomba-scriptwriter. Task 4 and its manual validation. Start only after checkpoint 1 passes review and is committed. Review only the scriptwriter changes against this plan; record checkpoint status in film-GombaFlow and have the user commit only the reviewed scriptwriter files there.
 
