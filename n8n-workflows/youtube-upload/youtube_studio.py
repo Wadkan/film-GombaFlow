@@ -10,6 +10,7 @@ import os
 import pathlib
 import re
 import sys
+import time
 from urllib.parse import urlparse
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -167,7 +168,7 @@ class Studio:
         if self.page.get_by_role("link", name="Sign in", exact=True).is_visible():
             raise StudioError("LOGIN_REQUIRED", LOGIN_HELP)
 
-    def open_details(self, check_playlist=True):
+    def open_details(self):
         self.page.goto(
             f"{ORIGIN}/video/{self.meta['videoId']}/edit?hl=en", wait_until="domcontentloaded"
         )
@@ -181,35 +182,6 @@ class Studio:
         self.require_identity(
             self.page.locator("ytcp-video-metadata-editor"), "video", self.meta["videoId"]
         )
-        if check_playlist:
-            self.check_membership()
-
-    def check_membership(self):
-        self.button(self.page, re.compile(r"^(?:Select playlists|Playlists)$")).click()
-        dialog = self.page.locator(
-            "ytcp-playlist-dialog, ytcp-playlist-dialog tp-yt-paper-dialog"
-        ).filter(visible=True)
-        dialog.wait_for(state="visible")
-        selected = dialog.locator(
-            'ytcp-playlist-row:has([aria-checked="true"]), ytcp-playlist-row[selected], '
-            'ytcp-checkbox-lit[test-id]:has([aria-checked="true"])'
-        )
-        from playwright.sync_api import expect
-
-        expect(selected).not_to_have_count(0, timeout=self.timeout)
-        ids = []
-        for row in selected.all():
-            ids.extend(row.evaluate(IDENTITY_JS, "playlist"))
-            test_id = row.get_attribute("test-id")
-            if test_id:
-                ids.append(test_id)
-        if self.meta["playlistId"] not in ids:
-            raise StudioError(
-                "PLAYLIST_MISMATCH",
-                "A JSON playlistId nem igazolható a videó kijelölt playlistjei között.",
-            )
-        self.button(dialog, "Done").click()
-        dialog.wait_for(state="hidden")
 
     # Scope identical Yes/No labels to their actual Studio components.
     DECLARATIONS = (
@@ -311,6 +283,9 @@ class Studio:
             option.wait_for(state="hidden")
 
     def set_language(self):
+        from playwright.sync_api import TimeoutError as PlaywrightTimeout
+        from playwright.sync_api import expect
+
         if self.language_matches():
             return
         control = self.language_control()
@@ -323,11 +298,12 @@ class Studio:
         saved.wait_for(state="hidden", timeout=self.timeout)
         self.result["steps"]["language"] = "save-unverified"
         self.button(self.page, "Save").click()
-        # A disabled Save proves completion of the UI request, not persistence.
-        from playwright.sync_api import expect
-
         expect(self.button(self.page, "Save")).to_be_disabled(timeout=self.timeout)
-        saved.wait_for(state="visible", timeout=self.timeout)
+        try:
+            saved.wait_for(state="visible", timeout=self.timeout)
+        except PlaywrightTimeout:
+            # The toast can be missed. The caller reloads and verifies the stored language.
+            pass
 
     def open_endscreen(self):
         self.page.bring_to_front()
@@ -377,6 +353,20 @@ class Studio:
     def close_endscreen(self):
         self.button(self.editor, re.compile(r"^(?:Cancel|Discard changes)$")).click()
 
+    def playlist_matches(self, entries):
+        expected = [self.meta["playlistId"]]
+        return [
+            entry for entry in entries.all() if entry.evaluate(IDENTITY_JS, "playlist") == expected
+        ]
+
+    def wait_for_playlist_matches(self, entries):
+        deadline = time.monotonic() + self.timeout / 1000
+        matches = self.playlist_matches(entries)
+        while not matches and time.monotonic() < deadline:
+            time.sleep(0.1)
+            matches = self.playlist_matches(entries)
+        return matches
+
     def set_modern_endscreen(self):
         from playwright.sync_api import expect
 
@@ -402,39 +392,14 @@ class Studio:
         chooser = self.page.locator("ytcp-playlist-pick-dialog")
         cards = chooser.locator("ytcp-entity-card")
         chooser.locator("#search-any").wait_for(state="visible")
-        matches = [
-            c
-            for c in cards.all()
-            if c.evaluate(IDENTITY_JS, "playlist") == [self.meta["playlistId"]]
-        ]
+        matches = self.playlist_matches(cards)
         if not matches:
             # Preserve the already-loaded match path. Search only when the requested
             # ID is absent from the initially rendered owned-playlist cards.
             search = chooser.locator("#search-any")
             search.fill("https://www.youtube.com/playlist?list=" + self.meta["playlistId"])
             search.press("Enter")
-            self.page.wait_for_function(
-                """({root, id, identity}) => {
-                    const identify = eval(identity);
-                    const contains = node => {
-                        if (node.matches?.('ytcp-entity-card') && identify(node, 'playlist').includes(id)) return true;
-                        if (node.shadowRoot && contains(node.shadowRoot)) return true;
-                        return [...(node.children || [])].some(contains);
-                    };
-                    return contains(root);
-                }""",
-                arg={
-                    "root": chooser.element_handle(),
-                    "id": self.meta["playlistId"],
-                    "identity": IDENTITY_JS,
-                },
-                timeout=self.timeout,
-            )
-            matches = [
-                c
-                for c in cards.all()
-                if c.evaluate(IDENTITY_JS, "playlist") == [self.meta["playlistId"]]
-            ]
+            matches = self.wait_for_playlist_matches(cards)
         if len(matches) != 1:
             raise StudioError(
                 "PLAYLIST_MISMATCH", "A playlist nem választható ki ID alapján egyértelműen."
@@ -530,21 +495,7 @@ class Studio:
         chooser.get_by_role("textbox", name="Search", exact=True).fill(self.meta["playlistId"])
         # Resolve by ID; a same-name playlist must never qualify.
         rows = chooser.locator("ytcp-playlist-row")
-        self.page.wait_for_function(
-            """({selector, id, identity}) => [...document.querySelectorAll(selector)]
-                .some(el => (eval(identity))(el, 'playlist').includes(id))""",
-            arg={
-                "selector": "ytcp-playlist-picker ytcp-playlist-row",
-                "id": self.meta["playlistId"],
-                "identity": IDENTITY_JS,
-            },
-            timeout=self.timeout,
-        )
-        matches = [
-            row
-            for row in rows.all()
-            if row.evaluate(IDENTITY_JS, "playlist") == [self.meta["playlistId"]]
-        ]
+        matches = self.wait_for_playlist_matches(rows)
         if len(matches) != 1:
             raise StudioError(
                 "PLAYLIST_MISMATCH",
@@ -566,17 +517,17 @@ class Studio:
         self.result["steps"]["identity"] = "verified"
         self.result["step"] = "declarations"
         self.set_declarations()
-        self.open_details(check_playlist=False)
+        self.open_details()
         self.verify_declarations()
         self.result["step"] = "language"
         self.set_language()
-        self.open_details(check_playlist=False)  # Full reload; membership was verified initially.
+        self.open_details()
         if not self.language_matches():
             raise StudioError("LANGUAGE_NOT_SAVED", "Újratöltés után nem egyezik a Video language.")
         self.result["steps"]["language"] = "verified"
         self.result["step"] = "endscreen"
         self.set_endscreen()
-        self.open_details(check_playlist=False)
+        self.open_details()
         self.open_endscreen()
         if not self.endscreen_matches():
             raise StudioError(

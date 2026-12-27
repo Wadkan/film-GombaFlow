@@ -176,8 +176,8 @@ make -C n8n-workflows/youtube-upload studio META="<jóváhagyott-json-teljes-út
 ```
 
 A script a meglévő `updated` JSON-t csak olvassa: külön ellenőrzi a sikeres
-`updateResult` eredményt és a `videoId` egyezését. Az aktív csatornát, a videót
-és a videó kijelölt playlistjét ID alapján ellenőrzi. Először beállítja a paid promotion: No, AI use: No, age restriction: No
+`updateResult` eredményt és a `videoId` egyezését. Az aktív csatornát és a videót ID alapján ellenőrzi.
+A videó playlist-tagságát az n8n visszaolvasása igazolja. Először beállítja a paid promotion: No, AI use: No, age restriction: No
 (nem csak 18 éven felülieknek), made for kids: No értékeket, és teljes
 újratöltés után mind a négy kijelölést igazolja. Eltérésnél ment, hibánál megáll.
 Ezután beállítja a JSON

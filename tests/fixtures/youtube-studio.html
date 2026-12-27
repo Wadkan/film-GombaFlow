@@ -25,7 +25,6 @@
 <style>
     ytcp-navigation-drawer,
     ytcp-video-metadata-editor,
-    ytcp-playlist-dialog,
     ytcp-playlist-row,
     ytcp-endscreen-editor,
     ytcp-playlist-picker,
@@ -58,11 +57,6 @@
 </ytkp-altered-content-select>
 <ytcp-video-metadata-editor>
     <a id="video">Video link</a>
-    <button
-        onclick="document.querySelector('ytcp-playlist-dialog').hidden = false"
-    >
-        Select playlists
-    </button>
     <label
         >Video language
         <select
@@ -78,15 +72,6 @@
     </button>
     <button onclick="openEditor()">End screen</button>
 </ytcp-video-metadata-editor>
-<ytcp-playlist-dialog hidden
-    ><ytcp-playlist-row
-        ><input type="checkbox" aria-checked="true" checked /><a id="membership"
-            >Same playlist name</a
-        ></ytcp-playlist-row
-    ><button onclick="this.parentElement.hidden = true">
-        Done
-    </button></ytcp-playlist-dialog
->
 <ytcp-endscreen-editor hidden>
     <p>End screens aren't visible on private videos</p>
     <div id="elements"></div>
@@ -145,9 +130,6 @@
         document.querySelector("#video").href =
             "https://www.youtube.com/watch?v=" +
             (fault === "video" ? "xxxxxxxxxxx" : video);
-        document.querySelector("#membership").href =
-            "https://www.youtube.com/playlist?list=" +
-            (fault === "membership" ? "PLwrongplaylist" : playlist);
         document.querySelector("select").value =
             localStorage.getItem("language") || "en";
         if (["custom-language", "composite-language"].includes(fault)) {

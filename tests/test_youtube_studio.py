@@ -382,7 +382,6 @@ class BrowserTests(unittest.TestCase):
         for fault, code in [
             ("channel", "CHANNEL_MISMATCH"),
             ("video", "VIDEO_MISMATCH"),
-            ("membership", "PLAYLIST_MISMATCH"),
             ("login", "LOGIN_REQUIRED"),
         ]:
             with self.subTest(fault=fault):
@@ -455,14 +454,11 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(self.output["steps"]["madeForKids"], "save-unverified")
         self.assertEqual(self.output["steps"]["language"], "pending")
 
-    def test_language_without_confirmation_remains_unverified(self):
-        from playwright.sync_api import TimeoutError as PlaywrightTimeout
-
+    def test_language_without_confirmation_is_verified_after_reload(self):
         self.fault("save-no-confirmation")
-        with self.assertRaises(PlaywrightTimeout):
-            self.adapter.run()
-        self.assertEqual(self.output["steps"]["language"], "save-unverified")
-        self.assertEqual(self.output["steps"]["endscreen"], "pending")
+        self.adapter.run()
+        self.assertEqual(self.output["steps"]["language"], "verified")
+        self.assertEqual(self.output["steps"]["endscreen"], "verified")
 
     def modern_replacement_fixture(self, labels, delayed_playlist):
         self.page.set_content("""<div id="modern">
@@ -544,6 +540,12 @@ class BrowserTests(unittest.TestCase):
 
     def test_modern_layout_without_playlist_is_replaced_and_searches_by_id(self):
         self.modern_replacement_fixture(["Video: Old", "Subscribe: Current"], True)
+        self.page.evaluate("""() => {
+            const csp = document.createElement('meta');
+            csp.httpEquiv = 'Content-Security-Policy';
+            csp.content = "require-trusted-types-for 'script'";
+            document.head.append(csp);
+        }""")
         with patch.object(self.adapter, "open_endscreen"):
             self.adapter.set_endscreen()
         saved = self.page.evaluate("window.modernSaved")

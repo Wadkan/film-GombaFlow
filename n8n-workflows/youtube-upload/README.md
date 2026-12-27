@@ -72,11 +72,10 @@ make -C n8n-workflows/youtube-upload studio META="/teljes/út/meta.json"
 
 A futás a JSON `videoId`, `youtubeChannelId`, `playlistId`, `defaultLanguage`, `thumbnailPrompt`
 mezőiből dolgozik, angol Studio-felületet kér (`hl=en`, `en-US`). Az aktuális
-csatorna és a megnyitott videó azonosítóját, valamint a videó kijelölt
-playlistjei között a JSON-playlist jelenlétét ellenőrzi. A megjelenített név
-nem azonosítási bizonyíték. A böngészőben renderelt, megfelelően szűkített
-komponensek linkjeit és a Studio-komponensek olvasható adatmodelljét vizsgálja;
-ha az ID nem állapítható meg egyértelműen, megáll.
+csatorna és a megnyitott videó azonosítóját a Studio-komponensek linkjeiből
+és olvasható adatmodelljéből ellenőrzi. A videó playlist-tagságát az n8n
+igazolja. A Studio a záróképernyő playlist-eleméhez a JSON-ban szereplő
+azonosítót használja, és mentés után visszaellenőrzi.
 
 A script az azonosítás után négy kötelező alapbeállítást is alkalmaz:
 
@@ -98,11 +97,11 @@ Ezek a user által kért, rögzített alapértékek; más tartalmú videónál a
 előtt a workflow követelményeit és a script beállításait egyeztetni kell.
 
 A beszélt videó „Video language” mezőjét állítja, menti, majd teljes
-újratöltés után ellenőrzi. Az összetett nyelvválasztónál a lenyitott opció
+újratöltés után ellenőrzi. Ha a mentési visszajelzés elmarad, az újratöltött
+érték egyezése igazolja a mentést. Az összetett nyelvválasztónál a lenyitott opció
 `aria-selected` állapotát olvassa; a feliratot és súgót nem tekinti értéknek.
 Az egymásba ágyazott gomboknál a legbelső megfelelő vezérlőt használja;
-különálló, azonos nevű gomboknál nem választ önkényesen. A playlistválasztót
-„Select playlists” és „Playlists” felirattal is kezeli.
+különálló, azonos nevű gomboknál nem választ önkényesen.
 Ezután a záróképernyőn pontosan egy videót
 („Best for viewer”), egy playlistet (JSON `playlistId`) és egy feliratkozást
 (JSON `youtubeChannelId`, az előzőleg ellenőrzött aktuális csatorna) állít be.
