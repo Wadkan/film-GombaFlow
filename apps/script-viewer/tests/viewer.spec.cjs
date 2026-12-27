@@ -635,12 +635,13 @@ test('shows speech and motion transitions in recording order', async ({ page }) 
   await upload('transition-free.md', writerScript);
   await expect(page.locator('#partDetails')).toHaveText(/^#001-001-001 - /);
   await expect(content.locator('.transition')).toHaveCount(0);
+  expect(await order()).toEqual(['Narráció']);
 
   await upload('transitions.md', withTransitions);
   await expect(page.locator('#partDetails')).toHaveText(/^#001-001-001 - /);
   await expect(content.locator('.transition')).toHaveCount(1);
   await expect(content.locator('.transition')).toContainText('⟦TRANSITION START⟧');
-  expect(await order()).toEqual(['Narráció', 'Képernyő-akció', 'Átmenet START · Beszéd']);
+  expect(await order()).toEqual(['Narráció', 'Átmenet START · Beszéd']);
   await page.getByRole('button', { name: 'Következő rész' }).click();
   await expect(page.locator('#partDetails')).toHaveText(/^#001-001-002 - /);
   await expect(content.locator('.transition')).toHaveCount(2);

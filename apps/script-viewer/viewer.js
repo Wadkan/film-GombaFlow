@@ -238,13 +238,13 @@ function render() {
                 }</p></section>`
                 : ""
         }${
-            types.screen
+            types.screen && p.screen.trim()
                 ? `<section class="block"><h3>Képernyő-akció</h3><p>${
                     escapeHTML(p.screen)
                 }</p></section>`
                 : ""
         }${renderTransition(p.transitionStart)}${
-            types.note
+            types.note && p.note.trim()
                 ? `<aside class="note">${escapeHTML(p.note)}</aside>`
                 : ""
         }`
