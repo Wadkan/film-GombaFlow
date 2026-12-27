@@ -103,6 +103,12 @@ main {
 .block {
     margin: 14px 0;
 }
+.transition {
+    border-left: 4px solid var(--green);
+    padding: 8px 12px;
+    background: #e8ede9;
+    border-radius: 0 10px 10px 0;
+}
 .block h3 {
     font-size: 14px;
     text-transform: uppercase;

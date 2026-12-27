@@ -223,8 +223,15 @@ function render() {
     partDetails.textContent = p
         ? `#${p.id} - ${p.chapter} · ${p.clip}${p.location ? ` · Helyszín ${p.location}` : ""}`
         : "";
+    const renderTransition = (transition) => transition
+        ? `<section class="block transition"><h3>Átmenet ${transition.side} · ${transition.kind === "speech" ? "Beszéd" : "Mozgás"}</h3><p>${
+            transition.kind === "motion"
+                ? `<strong>${escapeHTML(transition.pairId)} · ${escapeHTML(transition.typeId)}</strong><br>${escapeHTML(transition.text)}`
+                : escapeHTML(transition.text)
+        }</p></section>`
+        : "";
     $("content").innerHTML = p
-        ? `${
+        ? `${renderTransition(p.transitionEnd)}${
             types.narration
                 ? `<section class="block"><h3>Narráció</h3><p>${
                     escapeHTML(p.narration)
@@ -236,7 +243,7 @@ function render() {
                     escapeHTML(p.screen)
                 }</p></section>`
                 : ""
-        }${
+        }${renderTransition(p.transitionStart)}${
             types.note
                 ? `<aside class="note">${escapeHTML(p.note)}</aside>`
                 : ""

@@ -19,6 +19,8 @@ Ez a központi lista a teljes tagkészlet. Más tagtípust ne vezess be.
   blokkban; előadói utasítás, nem felolvasandó szöveg.
 - `<production-note>` — opcionális, nem felolvasandó háttér-, ellenőrzési vagy
   technikai megjegyzés; csak szükség esetén szerepeljen.
+- `<transition>` — opcionális átmenet a hozzá tartozó beszédrészben. A rész
+  azonosítóját és felvételi állapotát használja.
 
 ### Közös olvasóformátum
 
@@ -26,6 +28,19 @@ A fejléc `storyType` mezője egyszer szerepelhet: `gombaFlow` vagy `freezWithMe
 Hiányában a régi tagelt script `gombaFlow`. A páros tagek és a
 `## Script nézői sorrendben`, `### [fejezetszám] — [cím]` szerkezet közös.
 A kötelező `<narration>` és `<screen-action>` blokk üres is lehet.
+
+A `<transition>` szabályai közösek. Egy részen belül oldalanként
+legfeljebb egy tag szerepelhet.
+
+- Beszéd: `<transition side="END" kind="speech">⟦TRANSITION END⟧</transition>`.
+  A tag a `<narration>` blokkon belül szerepel. Az olvasó a jelölőt külön
+  jeleníti meg, és a felolvasandó szöveg a jelölő nélkül marad.
+  A törzs pontosan az oldalnak megfelelő `⟦TRANSITION START⟧` vagy
+  `⟦TRANSITION END⟧`. A `pair-id` és a `type-id` csak mozgásnál használható.
+- Mozgás: `<transition side="START" kind="motion" pair-id="PT02" type-id="FWM001">[teljes felvételi utasítás]</transition>`.
+  Külön blokkban szerepel: az `END` a `<narration>` elé, a `START` a
+  `<screen-action>` után kerül. Mindkét azonosító és a teljes, konkrét
+  felvételi utasítás kötelező.
 
 - `gombaFlow`: pozitív egész script-ID, kötelező varázsszó és nem üres
   `location`; kliptípusok: `talking head`, `b-roll`, `animation`, `branding`. Az alábbi

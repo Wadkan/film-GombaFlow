@@ -41,6 +41,7 @@ test('stores topic content and acknowledged recorded values in IndexedDB', async
 
     expect(state.schema_version).toBe(1);
     expect(state.topics['TOPIC-A']).toEqual({
+      storyType: 'gombaFlow',
       markdown: '# a',
       recorded: { '1': false },
       last_part_id: null,
@@ -68,6 +69,7 @@ test('preserves current state on reimport and serializes writes across pages', a
       return storage.read();
     });
     expect(state.topics['TOPIC-A']).toEqual({
+      storyType: 'gombaFlow',
       markdown: '# updated',
       recorded: { '1': true, '2': false, '3': false },
       last_part_id: '1',
@@ -183,7 +185,7 @@ test('rejects a prototype key without changing the existing library', async ({ p
     expect(result.saveError).toBeTruthy();
     expect(result.readError).toBe(null);
     expect(result.state.topics).toEqual({
-      'existing-topic': { markdown: '# existing', recorded: { '1': true }, last_part_id: null },
+      'existing-topic': { storyType: 'gombaFlow', markdown: '# existing', recorded: { '1': true }, last_part_id: null },
     });
     expect(result.state.preferences.search).toBe('preserve me');
   } finally {

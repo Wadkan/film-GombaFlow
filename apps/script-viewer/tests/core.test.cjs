@@ -118,3 +118,96 @@ test('rejects mixed identifier formats', () => {
   assert.throws(() => parseScript(writer.replace('script-id="001-001-002"', 'script-id="2"')), /script-id/);
   assert.throws(() => parseScript(fixture.replace('script-id="401"', 'script-id="001-001-001"')), /script-id/);
 });
+
+test('parses speech and motion transition pairs on their owning scriptwriter parts', () => {
+  const withTransitions = writer.replace(
+    '<narration>Eredeti mondat 2</narration>\n<screen-action>Eredeti mozdulat</screen-action>',
+    '<narration>Eredeti <transition side="END" kind="speech">⟦TRANSITION END⟧</transition>mondat 2</narration>\n<screen-action>Eredeti mozdulat</screen-action>\n<transition side="START" kind="motion" pair-id="PT02" type-id="FWM001">Vedd fel teljesen &amp; pontosan.</transition>',
+  ).replace(
+    '<narration>Eredeti mondat 1</narration>',
+    '<narration>Eredeti mondat 1<transition side="START" kind="speech">⟦TRANSITION START⟧</transition></narration>',
+  ).replace(
+    '<narration></narration>',
+    '<transition side="END" kind="motion" pair-id="PT02" type-id="FWM001">Záró felvétel &lt;jellel&gt;.</transition>\n<narration></narration>',
+  );
+  const parsed = parseScript(withTransitions);
+  const part = byId(parsed.parts, '001-001-002');
+  assert.deepEqual(parsed.parts.map(({ id }) => id), ['001-001-001', '001-001-002', '001-001-003']);
+  const first = byId(parsed.parts, '001-001-001');
+  const last = byId(parsed.parts, '001-001-003');
+  assert.deepEqual(first.transitionStart, { side: 'START', kind: 'speech', text: '⟦TRANSITION START⟧' });
+  assert.equal(first.transitionEnd, undefined);
+  assert.equal(first.narration, 'Eredeti mondat 1');
+  assert.deepEqual(part.transitionEnd, { side: 'END', kind: 'speech', text: '⟦TRANSITION END⟧' });
+  assert.deepEqual(part.transitionStart, { side: 'START', kind: 'motion', pairId: 'PT02', typeId: 'FWM001', text: 'Vedd fel teljesen & pontosan.' });
+  assert.equal(part.narration, 'Eredeti mondat 2');
+  assert.equal(part.screenAction, 'Eredeti mozdulat');
+  assert.deepEqual(last.transitionEnd, { side: 'END', kind: 'motion', pairId: 'PT02', typeId: 'FWM001', text: 'Záró felvétel <jellel>.' });
+  assert.equal(last.transitionStart, undefined);
+  assert.equal(last.narration, '');
+  assert.equal(last.screenAction, 'Eredeti mozdulat');
+  assert.equal(byId(parseScript(writer).parts, '001-001-002').transitionStart, undefined);
+});
+
+test('parses a transition on an existing gombaFlow part', () => {
+  const withTransition = fixture.replace(
+    '<narration>\nA második rész csak a narrációban kereshető.',
+    '<narration><transition side="END" kind="speech">⟦TRANSITION END⟧</transition>\nA második rész csak a narrációban kereshető.',
+  );
+  const parsed = parseScript(withTransition);
+  assert.equal(parsed.storyType, 'gombaFlow');
+  assert.deepEqual(byId(parsed.parts, 402).transitionEnd, { side: 'END', kind: 'speech', text: '⟦TRANSITION END⟧' });
+});
+
+test('rejects invalid transition blocks while preserving transition-free scripts', () => {
+  const add = transition => transition.includes('kind="speech"')
+    ? writer.replace('<narration>Eredeti mondat 2', `<narration>${transition}Eredeti mondat 2`)
+    : writer.replace('<narration>Eredeti mondat 2', `${transition}\n<narration>Eredeti mondat 2`);
+  const motion = '<transition side="START" kind="motion" pair-id="PT02" type-id="FWM001">Instrukció</transition>';
+  for (const invalid of [
+    '<transition side="MIDDLE" kind="speech">⟦TRANSITION START⟧</transition>',
+    '<transition side="START" kind="speech">⟦TRANSITION END⟧</transition>',
+    '<transition side="START" kind="speech">üres jelölés</transition>',
+    '<transition side="START" kind="speech" pair-id="PT02">⟦TRANSITION START⟧</transition>',
+    '<transition side="START" kind="motion" pair-id="PT02" type-id="FWM001"> </transition>',
+    '<transition side="START" kind="unknown">adat</transition>',
+  ]) assert.throws(() => parseScript(add(invalid)), /transition/i);
+  assert.throws(() => parseScript(add(motion + motion)), /transition/i);
+});
+
+test('rejects speech transitions outside narration and motion transitions inside it', () => {
+  const speech = '<transition side="END" kind="speech">⟦TRANSITION END⟧</transition>';
+  const motion = '<transition side="START" kind="motion" pair-id="PT02" type-id="FWM001">Instrukció</transition>';
+  for (const [needle, replacement] of [
+    ['<narration>Eredeti mondat 2', `${speech}\n<narration>Eredeti mondat 2`],
+    ['<screen-action>Eredeti mozdulat', `<screen-action>${speech}Eredeti mozdulat`],
+    ['<narration>Eredeti mondat 2', `<narration>${motion}Eredeti mondat 2`],
+  ]) assert.throws(() => parseScript(writer.replace(needle, replacement)), /transition/i);
+});
+
+test('rejects transition attributes without separating whitespace', () => {
+  const withTransition = writer.replace(
+    '<narration>Eredeti mondat 2',
+    '<narration><transition side="END"kind="speech">⟦TRANSITION END⟧</transition>Eredeti mondat 2',
+  );
+  assert.throws(() => parseScript(withTransition), /malformed transition attributes/i);
+});
+
+test('rejects a motion instruction that decodes to whitespace', () => {
+  const withTransition = writer.replace(
+    '<narration>Eredeti mondat 2',
+    '<transition side="END" kind="motion" pair-id="PT02" type-id="FWM001">&#32;&#xA0;</transition>\n<narration>Eredeti mondat 2',
+  );
+  assert.throws(() => parseScript(withTransition), /motion transition END requires.*instruction/i);
+});
+
+test('rejects malformed transition closing tags', () => {
+  const withTransition = writer.replace(
+    '<narration>Eredeti mondat 2',
+    '<narration><transition side="END" kind="speech">⟦TRANSITION END⟧</transition>Eredeti mondat 2',
+  );
+  for (const closing of ['</transition extra>', '</transition/>']) {
+    assert.throws(() => parseScript(withTransition.replace('</transition>', closing)), /malformed transition closing tag/i);
+  }
+  assert.equal(byId(parseScript(withTransition).parts, '001-001-002').transitionEnd.kind, 'speech');
+});

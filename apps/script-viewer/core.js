@@ -20,30 +20,38 @@ function tagBody(source, name, required = true) {
   return match ? decodeEntities(match[1].trim()) : '';
 }
 
-function parseAttributes(opening) {
+function parseAttributes(opening, tagName = 'agent-cue', allowed = ['timeline', 'script-id', 'clip-type', 'location']) {
   const attributes = {};
-  const text = opening.replace(/^<agent-cue\b/i, '').replace(/>$/, '');
+  const text = opening.replace(new RegExp(`^<${tagName}\\b`, 'i'), '').replace(/>$/, '');
   const pattern = /([\w-]+)\s*=\s*(["'])(.*?)\2/g;
   let match;
   while ((match = pattern.exec(text))) {
-    if (Object.hasOwn(attributes, match[1])) throw new ScriptFormatError(`Duplicate agent-cue attribute ${match[1]}`);
+    if (tagName === 'transition' && !/[ \t\r\n]/.test(text.charAt(match.index - 1))) {
+      throw new ScriptFormatError('Malformed transition attributes: expected whitespace before attribute');
+    }
+    if (Object.hasOwn(attributes, match[1])) throw new ScriptFormatError(`Duplicate ${tagName} attribute ${match[1]}`);
     attributes[match[1]] = decodeEntities(match[3]);
   }
   const residue = text.replace(pattern, '').trim();
-  if (residue) throw new ScriptFormatError(`Malformed agent-cue attributes: ${residue}`);
-  const unexpected = Object.keys(attributes).find(name => !['timeline', 'script-id', 'clip-type', 'location'].includes(name));
-  if (unexpected) throw new ScriptFormatError(`Unknown agent-cue attribute ${unexpected}`);
+  if (residue) throw new ScriptFormatError(`Malformed ${tagName} attributes: ${residue}`);
+  const unexpected = Object.keys(attributes).find(name => !allowed.includes(name));
+  if (unexpected) throw new ScriptFormatError(`Unknown ${tagName} attribute ${unexpected}`);
   return attributes;
 }
 
 function validateStructuralTags(block, partId) {
-  const supported = new Set(['agent-cue', 'spoken-cue', 'narration', 'screen-action', 'production-note']);
+  const supported = new Set(['agent-cue', 'spoken-cue', 'narration', 'screen-action', 'production-note', 'transition']);
   const required = ['agent-cue', 'spoken-cue', 'narration', 'screen-action'];
   const counts = new Map();
   const stack = [];
+  const transitions = [];
+  let openTransition = null;
+  let offset = 0;
   let codeFence = null;
 
   for (const line of block.split(/\r?\n/)) {
+    const lineStart = offset;
+    offset += line.length + 1;
     const fence = line.match(/^\s*(`{3,}|~{3,})([^\n]*)$/);
     if (codeFence) {
       if (fence && fence[1][0] === codeFence.char && fence[1].length >= codeFence.size && !fence[2].trim()) codeFence = null;
@@ -57,12 +65,23 @@ function validateStructuralTags(block, partId) {
     for (const match of line.matchAll(/<\s*(\/?)\s*([a-z][\w-]*)\b[^>]*>/gi)) {
       const [, closing, rawName] = match;
       const name = rawName.toLowerCase();
+      const start = lineStart + match.index;
+      const end = start + match[0].length;
       if (!supported.has(name)) throw new ScriptFormatError(`Part ${partId}: unknown structural tag <${name}>`);
       if (closing) {
         if (stack.at(-1) !== name) throw new ScriptFormatError(`Part ${partId}: unexpected closing </${name}> tag`);
+        if (name === 'transition') {
+          if (!/^<\/transition[ \t]*>$/i.test(match[0])) throw new ScriptFormatError(`Part ${partId}: malformed transition closing tag`);
+          transitions.push({ ...openTransition, end, body: block.slice(openTransition.bodyStart, start) });
+          openTransition = null;
+        }
         stack.pop();
       } else {
         if (/\/\s*>$/.test(match[0])) throw new ScriptFormatError(`Part ${partId}: <${name}> must have a matching closing tag`);
+        if (openTransition) throw new ScriptFormatError(`Part ${partId}: <transition> must contain only text`);
+        if (name === 'transition') {
+          openTransition = { opening: match[0], parent: stack.at(-1), start, bodyStart: end };
+        }
         counts.set(name, (counts.get(name) || 0) + 1);
         stack.push(name);
       }
@@ -74,6 +93,7 @@ function validateStructuralTags(block, partId) {
   for (const name of required) {
     if (counts.get(name) !== 1) throw new ScriptFormatError(`Part ${partId}: expected one paired <${name}> block`);
   }
+  return transitions;
 }
 
 function parseScript(markdown) {
@@ -146,7 +166,7 @@ function parseScript(markdown) {
     const idText = attrs['script-id'];
     if (!(storyType === 'freezWithMe' ? /^\d{3}-\d{3}-\d{3}$/.test(idText || '') : /^\d+$/.test(idText || '') && Number(idText) > 0)) throw new ScriptFormatError(`Invalid positive script-id: ${idText || '(missing)'}`);
     const id = storyType === 'freezWithMe' ? idText : Number(idText);
-    validateStructuralTags(block, id);
+    const transitionBlocks = validateStructuralTags(block, id);
     if (ids.has(id)) throw new ScriptFormatError(`Duplicate script-id ${id}`);
     ids.add(id);
     if (attrs.timeline !== timeline) throw new ScriptFormatError(`Part ${id}: timeline does not match header`);
@@ -156,12 +176,34 @@ function parseScript(markdown) {
     const topicNumber = topicId.match(/\d+/)?.[0];
     const cuePattern = new RegExp(`^${escapeRegExp(magicWord || '')}\\s+timeline\\s+${escapeRegExp(topicNumber || '')}\\s+script\\s+${id}\\s+${escapeRegExp(magicWord || '')}$`, 'i');
     if (storyType === 'freezWithMe' ? cue !== id : !cuePattern.test(cue)) throw new ScriptFormatError(`Part ${id}: spoken-cue must identify topic and script ${id}`);
-    const narration = tagBody(block, 'narration').trim();
     let screenAction;
     try { screenAction = tagBody(block, 'screen-action'); }
     catch { throw new ScriptFormatError(`Part ${id}: missing or malformed <screen-action> block`); }
     const notes = [...block.matchAll(/<production-note\b[^>]*>([\s\S]*?)<\/production-note\s*>/gi)].map(match => decodeEntities(match[1].trim()));
-    parts.push({ id, chapter, chapterNotes: [...chapterNotes], timeline, clipType: attrs['clip-type'], location: attrs.location?.trim() || '', spokenCue: cue, narration, screenAction, productionNotes: notes });
+    const transitions = new Map();
+    for (const { opening, parent, body } of transitionBlocks) {
+      const transitionAttrs = parseAttributes(opening, 'transition', ['side', 'kind', 'pair-id', 'type-id']);
+      const side = transitionAttrs.side;
+      const kind = transitionAttrs.kind;
+      if (!['START', 'END'].includes(side) || !['speech', 'motion'].includes(kind)) throw new ScriptFormatError(`Part ${id}: invalid transition side or kind`);
+      if (transitions.has(side)) throw new ScriptFormatError(`Part ${id}: duplicate transition ${side}`);
+      const text = decodeEntities(body.trim());
+      if (kind === 'speech') {
+        if (parent !== 'narration') throw new ScriptFormatError(`Part ${id}: speech transition must be inside <narration>`);
+        if (Object.hasOwn(transitionAttrs, 'pair-id') || Object.hasOwn(transitionAttrs, 'type-id') || text !== `⟦TRANSITION ${side}⟧`) throw new ScriptFormatError(`Part ${id}: invalid speech transition ${side}`);
+        transitions.set(side, { side, kind, text });
+      } else {
+        if (parent !== undefined) throw new ScriptFormatError(`Part ${id}: motion transition must be a separate block`);
+        if (!transitionAttrs['pair-id']?.trim() || !transitionAttrs['type-id']?.trim() || !text.trim()) throw new ScriptFormatError(`Part ${id}: motion transition ${side} requires pair-id, type-id, and instruction`);
+        transitions.set(side, { side, kind, pairId: transitionAttrs['pair-id'].trim(), typeId: transitionAttrs['type-id'].trim(), text });
+      }
+    }
+    let spokenBlock = block;
+    for (const { parent, start, end } of transitionBlocks.reverse()) {
+      if (parent === 'narration') spokenBlock = spokenBlock.slice(0, start) + spokenBlock.slice(end);
+    }
+    const narration = tagBody(spokenBlock, 'narration').trim();
+    parts.push({ id, chapter, chapterNotes: [...chapterNotes], timeline, clipType: attrs['clip-type'], location: attrs.location?.trim() || '', spokenCue: cue, narration, screenAction, productionNotes: notes, transitionStart: transitions.get('START'), transitionEnd: transitions.get('END') });
   }
   if (!parts.length) throw new ScriptFormatError('No tagged recordable parts found in Script nézői sorrendben');
   return { storyType, topicId, magicWord, timeline, parts };

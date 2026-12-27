@@ -606,3 +606,57 @@ test('exchange recording checkmarks through JSON files', async ({ page }) => {
     await server.close();
   }
 });
+
+test('shows speech and motion transitions in recording order', async ({ page }) => {
+  const server = await startPwaServer();
+  await page.goto(server.url);
+  const withTransitions = writerScript.replace(
+    '<narration>Eredeti mondat 2</narration>\n<screen-action>Eredeti mozdulat</screen-action>',
+    '<narration><transition side="END" kind="speech">⟦TRANSITION END⟧</transition>Eredeti mondat 2</narration>\n<screen-action>Eredeti mozdulat</screen-action>\n<transition side="START" kind="motion" pair-id="PT02" type-id="FWM001">Vedd fel teljesen &amp; pontosan.</transition>',
+  ).replace(
+    '<narration>Eredeti mondat 1</narration>',
+    '<narration>Eredeti mondat 1<transition side="START" kind="speech">⟦TRANSITION START⟧</transition></narration>',
+  ).replace('<narration></narration>\n<screen-action>Eredeti mozdulat</screen-action>', '<transition side="END" kind="motion" pair-id="PT02" type-id="FWM001">Teljes END instrukció.</transition>\n<narration></narration>\n<screen-action>Eredeti mozdulat</screen-action>');
+  const content = page.locator('#content');
+  const order = async () => content.locator(':scope > *').evaluateAll(nodes => nodes.map(node => node.querySelector('h3')?.textContent));
+  const upload = (name, markdown) => page.setInputFiles('#scriptFile', { name, mimeType: 'text/markdown', buffer: Buffer.from(markdown) });
+  await upload('transition-free.md', writerScript);
+  await expect(page.locator('#partDetails')).toHaveText(/^#001-001-001 - /);
+  await expect(content.locator('.transition')).toHaveCount(0);
+
+  await upload('transitions.md', withTransitions);
+  await expect(page.locator('#partDetails')).toHaveText(/^#001-001-001 - /);
+  await expect(content.locator('.transition')).toHaveCount(1);
+  await expect(content.locator('.transition')).toContainText('⟦TRANSITION START⟧');
+  expect(await order()).toEqual(['Narráció', 'Képernyő-akció', 'Átmenet START · Beszéd']);
+  await page.getByRole('button', { name: 'Következő rész' }).click();
+  await expect(page.locator('#partDetails')).toHaveText(/^#001-001-002 - /);
+  await expect(content.locator('.transition')).toHaveCount(2);
+  await expect(content.locator('.transition').nth(0)).toContainText('Átmenet END · Beszéd');
+  await expect(content.locator('.transition').nth(0)).toContainText('⟦TRANSITION END⟧');
+  await expect(content.locator('.transition').nth(1)).toContainText('Átmenet START · Mozgás');
+  await expect(content).toContainText('PT02');
+  await expect(content).toContainText('FWM001');
+  await expect(content).toContainText('Vedd fel teljesen & pontosan.');
+  expect(await order()).toEqual(['Átmenet END · Beszéd', 'Narráció', 'Képernyő-akció', 'Átmenet START · Mozgás']);
+  await expect(content.locator('section').nth(1).locator('p')).toHaveText('Eredeti mondat 2');
+  await page.getByRole('button', { name: /Tartalomtípusok/ }).click();
+  await page.locator('.types input[data-type="narration"]').uncheck();
+  await page.getByRole('button', { name: 'Bezárás' }).click();
+  await expect(content.locator('.transition')).toHaveCount(2);
+  expect(await order()).toEqual(['Átmenet END · Beszéd', 'Képernyő-akció', 'Átmenet START · Mozgás']);
+  await page.getByRole('button', { name: 'Következő rész' }).click();
+  await expect(page.locator('#partDetails')).toHaveText(/^#001-001-003 - /);
+  await expect(content.locator('.transition')).toHaveCount(1);
+  expect(await order()).toEqual(['Átmenet END · Mozgás', 'Képernyő-akció']);
+  await expect(content.locator('.transition')).toContainText('PT02');
+  await expect(content.locator('.transition')).toContainText('FWM001');
+  await expect(content.locator('.transition')).toContainText('Teljes END instrukció.');
+  await page.getByRole('button', { name: /Tartalomtípusok/ }).click();
+  await page.locator('.types input[data-type="narration"]').check();
+  await page.getByRole('button', { name: 'Bezárás' }).click();
+  await expect(content.getByRole('heading', { name: 'Narráció' })).toBeVisible();
+  expect(await order()).toEqual(['Átmenet END · Mozgás', 'Narráció', 'Képernyő-akció']);
+  await expect(content.locator('section').nth(1).locator('p')).toBeEmpty();
+  await expect(content.locator('section').nth(2).locator('p')).toHaveText('Eredeti mozdulat');
+});
