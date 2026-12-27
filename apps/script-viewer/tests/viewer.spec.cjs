@@ -262,6 +262,10 @@ test('install, restart offline and update without losing local data', async ({br
     expect(await page.request.get(new URL('/app-icon-192.png', server.url).href).then(response => response.status())).toBe(200);
     await expect(page.locator('#offlineStatus')).toHaveText('Offline kész');
     const firstCache = await page.evaluate(async () => (await caches.keys()).find(name => name.startsWith('gombaflow-pwa-')));
+    const updateButton = page.getByRole('button', {name:'Frissítés'});
+    const updateStatus = page.locator('#updateStatus');
+    await updateButton.click();
+    await expect(updateStatus).toHaveText('Már friss');
 
     await page.setInputFiles('#scriptFile', {name:'claude.md',mimeType:'text/markdown',buffer:Buffer.from(script)});
     await page.getByLabel('Felvéve',{exact:true}).click();
@@ -269,6 +273,9 @@ test('install, restart offline and update without losing local data', async ({br
     await context.setOffline(true);
     await page.reload();
     await expect(page.locator('#partDetails')).toHaveText(/^#2 - /);
+    await updateButton.click();
+    await expect(updateStatus).toHaveText('A helyi szerver nem érhető el.');
+    await expect(updateButton).toBeEnabled();
     for (const icon of ['/app-icon-192.png', '/app-icon-512.png', '/apple-touch-icon.png']) {
       const iconResponse = await page.evaluate(async iconPath => {
         const response = await fetch(iconPath);
@@ -292,7 +299,10 @@ test('install, restart offline and update without losing local data', async ({br
     expect((await offlineDownload).suggestedFilename()).toMatch(/^2-unlimited-claude-code-for-/);
 
     await context.setOffline(false);
-    await expect(page.getByRole('button',{name:'Frissítés'})).toBeHidden();
+    server.setFailAsset('sw.js');
+    await updateButton.click();
+    await expect(updateStatus).toHaveText('A helyi szerver nem érhető el.');
+    await expect(updateButton).toBeEnabled();
     await server.update({editSource: async sourceDir => {
       await fs.promises.appendFile(path.join(sourceDir, 'pwa.js'), '\n// build B\n');
     }});
@@ -303,13 +313,14 @@ test('install, restart offline and update without losing local data', async ({br
     const buildBNavigation = page.waitForNavigation({waitUntil:'load'});
     await page.getByRole('button',{name:'Frissítés'}).click();
     await buildBNavigation;
+    await expect(updateStatus).toHaveText('Frissült');
     await expect(page.locator('#partDetails')).toHaveText(/^#3 - /);
+    await updateButton.click();
+    await expect(updateStatus).toHaveText('Már friss');
     const secondCache = await page.evaluate(async () => (await caches.keys()).find(name => name.startsWith('gombaflow-pwa-')));
     await server.update({editSource: async sourceDir => {
       await fs.promises.appendFile(path.join(sourceDir, 'pwa.js'), '\n// incomplete build C\n');
     }, failAsset: 'app-icon-192.png'});
-    await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-    await expect(page.getByRole('button',{name:'Frissítés'})).toBeVisible();
     await page.getByRole('button',{name:'Frissítés'}).click();
     await expect.poll(() => server.failedAssetRequests).toBeGreaterThan(0);
     await expect(page.locator('#updateStatus')).toHaveText('Frissítési hiba');
@@ -319,6 +330,7 @@ test('install, restart offline and update without losing local data', async ({br
 
     await context.setOffline(true);
     await page.reload();
+    await expect(updateStatus).toBeEmpty();
     await expect(page.locator('#offlineStatus')).toHaveText('Offline kész');
     await expect(page.locator('#partDetails')).toHaveText(/^#3 - /);
     await expect(page.getByRole('button',{name:'Pipák exportja'})).toBeEnabled();

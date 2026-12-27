@@ -8,11 +8,11 @@ A `tools/build-pwa.mjs` kizárólag az olvasót, a parsert, a böngészős modul
 
 Az első online megnyitáskor a service worker letölti a teljes programot és az ikont. A **Offline kész** állapot után a mentett MD-k és pipák hálózat nélkül is használhatók. A böngésző IndexedDB-tára különálló a program cache-étől.
 
-A frissítés ellenőrzése az alkalmazás indulásakor történik, amikor a Macen futó helyi kiszolgáló és tunnel elérhetővé teszi az új buildet. A **Frissítés** gomb egyetlen ellenőrzéshez vagy telepítéshez indul. Ellenőrzés közben az ismételt koppintásokat az alkalmazás figyelmen kívül hagyja.
+A frissítés ellenőrzése az alkalmazás indulásakor és a **Frissítés** gomb megnyomásakor történik. A gomb zöldre vált, ha új verzió vár telepítésre. A folyamat alatt a gomb átmenetileg inaktív.
 
 Az új programverzió várva marad a telepítés befejezése után, és a régi munkamenetet nem váltja le, amíg a gombot meg nem nyomod. A frissítés először befejezi a függőben lévő mentéseket, majd újraaktiválja a nyitó ablakot egyszer; a többi nyitott ablak változatlan marad. Az új verzió az IndexedDB-ben tárolt MD-ket, pipákat, olvasási pozíciót és szűrőket változtatás nélkül használja.
 
-Ha nincs új verzió, az alkalmazás azt írja ki, hogy **Aktuális verzió**. Ha a letöltés vagy telepítés hiányos, az aktív verzió és annak cache-e marad használható, a gomb pedig ismételhető **Frissítési hiba** állapotot mutat. Visszaállításhoz a kívánt forrásverziót kell ugyanazon az originon újra kiszolgálni, majd megvárni a worker aktiválását; a böngészőadatok törlése nem szükséges.
+Sikeres frissítés után az újratöltött alkalmazás kiírja, hogy **Frissült**. Ha nincs új verzió, **Már friss** jelenik meg. Ha a PWA nem éri el a helyi kiszolgálót a Cloudflare Tunnelen keresztül, **A helyi szerver nem érhető el.** jelenik meg. Hiányos letöltés vagy telepítés esetén **Frissítési hiba** jelenik meg, és az aktív verzió tovább használható. A gombbal újra lehet próbálkozni.
 
 ## Helyi indítás és mobilos HTTPS-elérés
 

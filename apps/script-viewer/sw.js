@@ -30,7 +30,7 @@ self.addEventListener('message', event => {
 });
 
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
+  if (event.request.cache === 'no-store' || event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(caches.open(CACHE_NAME).then(cache => cache.match(event.request).then(cached => {
     if (cached) return cached;
     if (event.request.mode === 'navigate') {

@@ -9,8 +9,7 @@
   let exchangeInput;
   let actionQueue = Promise.resolve();
   let updateInProgress = false;
-  let updateRegistration = null;
-  let updateReloadRequested = false;
+  const updatedKey = 'gombaflow-pwa-updated';
 
   function setSaveStatus(message) {
     document.getElementById('saveStatus').textContent = message;
@@ -128,9 +127,12 @@
       updateBtn.disabled = true;
       return;
     }
-    updateBtn.hidden = true;
-    updateBtn.classList.remove('updateAvailable');
-    updateStatus.textContent = '';
+    updateBtn.hidden = false;
+    updateBtn.onclick = requestUpdate;
+    if (sessionStorage.getItem(updatedKey)) {
+      sessionStorage.removeItem(updatedKey);
+      updateStatus.textContent = 'Frissült';
+    }
 
     const preparationTimeout = setTimeout(() => finishPreparation(), 15000);
     function finishPreparation() {
@@ -142,99 +144,98 @@
 
     worker.addEventListener('controllerchange', finishPreparation);
     if (worker.controller) finishPreparation();
-    worker.register('/sw.js').then(registration => {
-      updateRegistration = registration;
-      const showAvailableUpdate = () => {
-        updateBtn.hidden = false;
-        updateBtn.disabled = false;
-        updateBtn.classList.add('updateAvailable');
-        updateStatus.textContent = '';
+    worker.register('/sw.js', { updateViaCache: 'none' }).then(registration => {
+      const showAvailability = () => {
+        updateBtn.classList.toggle('updateAvailable', Boolean(registration.waiting));
       };
       const watchInstallation = () => {
-        if (registration.waiting) {
-          showAvailableUpdate();
-          return;
-        }
         const installing = registration.installing;
-        if (!installing) return;
-        const checkInstallation = () => {
-          if (installing.state === 'installed' && registration.waiting) showAvailableUpdate();
-          else if (installing.state === 'redundant') finishPreparation();
-        };
-        installing.addEventListener('statechange', checkInstallation);
-        checkInstallation();
+        installing?.addEventListener('statechange', () => {
+          showAvailability();
+          if (installing.state === 'redundant') finishPreparation();
+        });
+        showAvailability();
       };
-      if (registration.waiting) showAvailableUpdate();
-      registration.addEventListener('updatefound', () => {
-        showAvailableUpdate();
-        watchInstallation();
-      });
+      registration.addEventListener('updatefound', watchInstallation);
+      worker.addEventListener('controllerchange', showAvailability);
+      watchInstallation();
       registration.update().catch(() => {});
     }).catch(finishPreparation);
+  }
+
+  function waitForWorkerEvent(target, event, isReady, signal) {
+    return new Promise((resolve, reject) => {
+      const check = () => {
+        if (target.state === 'redundant') reject(new Error('A frissítés telepítése sikertelen.'));
+        else if (isReady()) resolve();
+        else return;
+        target.removeEventListener(event, check);
+      };
+      target.addEventListener(event, check, { signal });
+      check();
+    });
   }
 
   async function requestUpdate() {
     if (updateInProgress) return;
     const updateBtn = document.getElementById('updateBtn');
     const updateStatus = document.getElementById('updateStatus');
-    if (!updateRegistration) {
-      updateStatus.textContent = 'Frissítési hiba';
-      return;
-    }
+    const serviceWorker = navigator.serviceWorker;
+    let registration;
+    let errorMessage = 'A helyi szerver nem érhető el.';
     updateInProgress = true;
     updateBtn.disabled = true;
-    updateStatus.textContent = 'Frissítés ellenőrzése…';
+    updateStatus.textContent = 'Ellenőrzés…';
 
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = setTimeout(() => controller.abort(), 15000);
     try {
-      await actionQueue;
-      if (updateRegistration.waiting) {
-        await activateWaitingWorker(updateRegistration, updateStatus);
-        return;
-      }
+      await Promise.race([
+        new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })),
+        (async () => {
+          const response = await fetch('/sw.js?update-check=' + Date.now(), {
+            cache: 'no-store', redirect: 'error', signal,
+          });
+          if (!response.ok || !response.headers.get('content-type')?.includes('javascript')) {
+            throw new Error(errorMessage);
+          }
+          errorMessage = 'Frissítési hiba';
+          registration = await serviceWorker.getRegistration()
+            || await serviceWorker.register('/sw.js', { updateViaCache: 'none' });
 
-      await updateRegistration.update();
-      if (updateRegistration.waiting) {
-        await activateWaitingWorker(updateRegistration, updateStatus);
-        return;
-      }
+          let nextWorker = registration.installing || registration.waiting;
+          if (!nextWorker) {
+            await registration.update();
+            nextWorker = registration.installing || registration.waiting;
+          }
+          signal.throwIfAborted();
+          if (!nextWorker) {
+            updateStatus.textContent = 'Már friss';
+            return;
+          }
 
-      const installing = updateRegistration.installing;
-      if (!installing) {
-        updateStatus.textContent = 'Aktuális verzió';
-        updateBtn.hidden = true;
-        updateBtn.classList.remove('updateAvailable');
-        updateInProgress = false;
-        updateBtn.disabled = false;
-        return;
-      }
-
-      await new Promise((resolve, reject) => {
-        const onStateChange = () => {
-          if (installing.state === 'installed') resolve();
-          else if (installing.state === 'redundant') reject(new Error('A frissítés telepítése sikertelen.'));
-        };
-        installing.addEventListener('statechange', onStateChange);
-        onStateChange();
-      });
-      await activateWaitingWorker(updateRegistration, updateStatus);
+          updateStatus.textContent = 'Frissítés…';
+          await waitForWorkerEvent(nextWorker, 'statechange', () => nextWorker.state !== 'installing', signal);
+          await actionQueue;
+          signal.throwIfAborted();
+          const activated = waitForWorkerEvent(serviceWorker, 'controllerchange', () => serviceWorker.controller === nextWorker, signal);
+          if (nextWorker.state === 'installed') nextWorker.postMessage({ type: 'SKIP_WAITING' });
+          await activated;
+          signal.throwIfAborted();
+          sessionStorage.setItem(updatedKey, '1');
+          window.location.reload();
+        })(),
+      ]);
     } catch (error) {
-      updateStatus.textContent = 'Frissítési hiba';
-      updateBtn.hidden = false;
+      updateStatus.textContent = errorMessage;
+    } finally {
+      clearTimeout(timeout);
+      controller.abort();
+      updateBtn.classList.toggle('updateAvailable', Boolean(registration?.waiting));
       updateBtn.disabled = false;
-      updateBtn.classList.add('updateAvailable');
       updateInProgress = false;
     }
-  }
-
-  async function activateWaitingWorker(registration, updateStatus) {
-    await actionQueue;
-    updateStatus.textContent = 'Frissítés telepítése…';
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!updateInProgress || updateReloadRequested) return;
-      updateReloadRequested = true;
-      window.location.reload();
-    }, { once: true });
-    registration.waiting.postMessage({ type: 'SKIP_WAITING' });
   }
 
   async function start() {
@@ -294,7 +295,6 @@
       } catch (error) { window.viewerShowError(error); }
     });
     window.viewerHost = { send };
-    document.getElementById('updateBtn').onclick = requestUpdate;
     document.getElementById('exportChecksBtn').onclick = async () => {
       if (!activeTopic) return;
       const topicId = activeTopic;
