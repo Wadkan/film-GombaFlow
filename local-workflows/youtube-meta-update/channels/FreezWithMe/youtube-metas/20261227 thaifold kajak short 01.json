@@ -1,0 +1,40 @@
+{
+  "status": "updated",
+  "channelKey": "freezwithme",
+  "youtubeChannelId": "UCTmNLnPDniFPocALLVSFoDg",
+  "videoId": "rBajsAHt0n4",
+  "title": "Kajakkal egy lakatlan szigetre eveztem 🏝️ #freezwithme 01",
+  "description": "🚣 Phuketről eveztem ki a nyílt tengerre egy lakatlan sziget felé. 🏝️ Ez egy részlet a thaiföldi szóló kajaktúrámból.\n\n#freezwithme #Thaiföld #Kajakozás\nNézd meg a teljes videót is: https://youtu.be/wm27KaLuH6k",
+  "tags": [
+    "freezwithme",
+    "Thaiföld",
+    "Phuket",
+    "lakatlan sziget",
+    "kajakozás Thaiföldön",
+    "tengeri kajakozás",
+    "szóló kajaktúra",
+    "kajaktúra Phuketről",
+    "Thailand kayaking",
+    "Phuket sea kayaking"
+  ],
+  "categoryId": "19",
+  "playlistId": "PLIw2OkTTi7-_fdsHMv1saMbHqq91g3hr3",
+  "privacyStatus": "private",
+  "youtube_scheduled_at": "2027-01-02T16:00:00+01:00",
+  "containsSyntheticMedia": false,
+  "defaultLanguage": "hu",
+  "updateResult": {
+    "status": "updated",
+    "step": "verification",
+    "message": "A metaadatok és a playlist-tagság visszaolvasással igazoltak.",
+    "videoId": "rBajsAHt0n4",
+    "videoUrl": "https://youtu.be/rBajsAHt0n4",
+    "executionId": "858",
+    "partialSuccess": false,
+    "youtubeModified": true,
+    "completedSteps": [
+      "playlist-insert",
+      "video-update"
+    ]
+  }
+}
