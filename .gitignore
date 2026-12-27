@@ -51,6 +51,3 @@ tooling/git
 .venv/
 __pycache__/
 node_modules/
-
-# Local browser results
-/apps/script-viewer/test-results/

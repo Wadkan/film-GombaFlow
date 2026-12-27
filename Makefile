@@ -1,4 +1,4 @@
-.PHONY: start-n8n stop-n8n gomba1-transcript test test-pwa pwa-start test-n8n test-localworkflows format docs-format
+.PHONY: start-n8n stop-n8n gomba1-transcript test test-n8n test-localworkflows format docs-format
 
 .DEFAULT_GOAL := start-n8n
 
@@ -14,14 +14,11 @@ start-n8n:
 stop-n8n:
 	@$(MAKE) -C n8n-docker stop-n8n
 
-pwa-start:
-	@node apps/script-viewer/tools/start-pwa.mjs
-
 gomba1-transcript:
 	@python3 local-workflows/script-and-cut-workflows/gombaFlow/gomba-1-script-writer/scripts/run_transcript_flow.py
 
 
-test: test-n8n test-localworkflows test-youtube-studio test-pwa
+test: test-n8n test-localworkflows test-youtube-studio
 
 test-n8n:
 	@python3 -m unittest -v \
@@ -33,10 +30,6 @@ test-n8n:
 
 test-localworkflows:
 	@python3 -m unittest -v test_recording_transcription test_retake_silence
-
-.PHONY: test-pwa
-test-pwa:
-	@npm --prefix apps/script-viewer test
 
 export PYTHONPATH := tests
 
