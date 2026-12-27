@@ -16,7 +16,8 @@
         display: none !important;
     }
 </style>
-<div id="save-toast" hidden>Changes saved</div>
+<div id="paper-toast" hidden><span>Changes saved</span></div>
+<div id="save-announcement" aria-live="polite"></div>
 <ytkc-made-for-kids-select>
     <label><input type="radio" name="kids" value="yes">Yes, it's made for kids</label>
     <label><input type="radio" name="kids" value="no" checked>No, it's not made for kids</label>
@@ -101,15 +102,16 @@
         const language = document.querySelector('select')?.value || document.querySelector('[data-code]').dataset.code;
         const declarations = Object.fromEntries(['kids','age','paid','ai'].map(key => [key, document.querySelector(`input[name="${key}"]:checked`).value]));
         localStorage.setItem('saves', ++window.saves);
-        if (fault !== 'language-timeout') button.disabled = true;
+        if (fault !== 'language-timeout' && fault !== 'save-button-stays-enabled') button.disabled = true;
         const persist = () => {
             if (fault !== 'language-save') localStorage.setItem('language', language);
             if (fault !== 'declaration-save') {
                 for (const [key, value] of Object.entries(declarations)) localStorage.setItem('declaration-' + key, value);
             }
-            if (fault !== 'save-no-confirmation') {
-                document.querySelector('#save-toast').hidden = false;
-                setTimeout(() => document.querySelector('#save-toast').hidden = true, 100);
+            if (fault !== 'save-no-confirmation' && fault !== 'language-timeout') {
+                document.querySelector('#save-announcement').textContent = 'Changes saved';
+                document.querySelector('#paper-toast').hidden = false;
+                setTimeout(() => document.querySelector('#paper-toast').hidden = true, 100);
             }
         };
         if (fault === 'delayed-save') setTimeout(persist, 350);

@@ -175,19 +175,23 @@ class Studio:
             else:
                 self.result["steps"][key] = "unchanged"
         if changed:
-            saved = self.page.get_by_text("Changes saved", exact=True)
+            saved = self.save_confirmation()
             saved.wait_for(state="hidden", timeout=self.timeout)
             for key in changed:
                 self.result["steps"][key] = "save-unverified"
             self.button(self.page, "Save").click()
-            expect(self.button(self.page, "Save")).to_be_disabled(timeout=self.timeout)
             try:
                 saved.wait_for(state="visible", timeout=self.timeout)
             except PlaywrightTimeout:
-                # The toast can be missed. Leave the save status uncertain.
+                # Without the confirmation, only continue if Save settled.
+                expect(self.button(self.page, "Save")).to_be_disabled(timeout=self.timeout)
                 return
             for key in changed:
                 self.result["steps"][key] = "saved"
+
+    def save_confirmation(self):
+        # Studio repeats this message in a separate accessibility announcer.
+        return self.page.locator("#paper-toast").get_by_text("Changes saved", exact=True)
 
     def language_control(self):
         control = (
@@ -236,15 +240,14 @@ class Studio:
         else:
             control.click()
             self.page.get_by_role("option", name=self.language_name(), exact=True).click()
-        saved = self.page.get_by_text("Changes saved", exact=True)
+        saved = self.save_confirmation()
         saved.wait_for(state="hidden", timeout=self.timeout)
         self.result["steps"]["language"] = "save-unverified"
         self.button(self.page, "Save").click()
-        expect(self.button(self.page, "Save")).to_be_disabled(timeout=self.timeout)
         try:
             saved.wait_for(state="visible", timeout=self.timeout)
         except PlaywrightTimeout:
-            # This is the last save. Keep its status uncertain and leave the page open.
+            expect(self.button(self.page, "Save")).to_be_disabled(timeout=self.timeout)
             return
         self.result["steps"]["language"] = "saved"
 

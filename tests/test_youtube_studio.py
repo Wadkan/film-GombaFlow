@@ -349,6 +349,18 @@ class BrowserTests(unittest.TestCase):
             self.adapter.run()
         self.assertEqual(self.output["steps"]["language"], "save-unverified")
 
+    def test_save_confirmation_is_enough_when_save_button_stays_enabled(self):
+        self.page.evaluate("localStorage.setItem('declaration-paid', 'yes')")
+        self.fault("save-button-stays-enabled")
+
+        self.adapter.run()
+        self.adapter.prepare_thumbnail()
+
+        self.assertEqual(self.output["steps"]["paidPromotion"], "saved")
+        self.assertEqual(self.output["steps"]["language"], "saved")
+        self.assertEqual(self.output["steps"]["thumbnail"], "prepared")
+        self.assertEqual(self.page.evaluate("localStorage.getItem('saves')"), "2")
+
     def test_login_required_stops_before_writes(self):
         self.fault("login")
         with self.assertRaises(studio.StudioError) as failure:
