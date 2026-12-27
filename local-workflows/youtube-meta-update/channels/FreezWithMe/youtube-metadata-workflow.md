@@ -58,7 +58,7 @@ nem egyértelmű kötelező adatokat csak ezután tisztázd.
 
 ### Első kérdés
 
-Mi a videó témája, mi történik benne, mik a fontos pillanatok, és hol készült, ha ez számít? Mi a YouTube-linkje? Short vagy long videó? Milyen felszerelést használtál, melyik playlist illik hozzá, és milyen dátumra (ÉÉÉÉ-HH-NN) időzítsük a publikálást? Ha a user Short-sorozatot kér, a videólinkek helyett a közös YouTube-címelőtagot kérdezd meg.
+Ha a videótípus még nem egyértelmű, kérdezd meg, hogy Short vagy long videóról van szó. Long videónál kérdezd meg a témát, a fontos pillanatokat, a helyszínt (ha számít), a YouTube-linket, a felszerelést, a playlistet és a publikálás dátumát (ÉÉÉÉ-HH-NN). Egy Shortnál kérd a YouTube-linket, ha még nincs meg. Short-sorozatnál a videólinkek helyett a közös YouTube-címelőtagot kérd. Shortnál témakérdés előtt kövesd a [Long forrás keresése Shorthoz](#long-forrás-keresése-shorthoz) lépést.
 
 A YouTube-link kötelező adat, mert a kész metaadatot egy már feltöltött videóhoz kell kapcsolni. A linkből nyerd ki a videóazonosítót (`videoId`): `youtube.com/watch?v=...`, `youtu.be/...` és `youtube.com/shorts/...` formátumot fogadj el. Ha a link nem egyértelműen egy videóra mutat, kérj javított linket; ne találgass. A `videoId` kerüljön az MD-be és az abból készített JSON-ba.
 
@@ -68,6 +68,12 @@ Mutasd meg a jelölteket számozva, címmel és linkkel. Kérd meg a usert, hogy
 
 Üres listánál ellenőrizd a címelőtagot a userrel, sikertelen lekérdezésnél jelezd a hibát.
 
+### Long forrás keresése Shorthoz
+
+- A csatorna `youtube-metas/` mappájában keresd meg azt a long videót, amelynek címe vagy helyi metaadatfájljának alapneve a Short címének kezdetével egyezik. Sorozatnál a megadott közös címelőtagot használd. Egyetlen Shortnál a megadott vagy már rendelkezésre álló címből indulj ki, és csak az egyértelmű epizódsorszámot hagyd el a végéről. Ha még csak a link ismert, és a cím a meglévő metaadatokból sem olvasható ki, kérd el a feltöltött Short címének kezdetét. A kis- és nagybetűk eltérését hagyd figyelmen kívül.
+- A playlist alapján ellenőrizd, hogy a forrás long videó, az MD és JSON párt pedig egy találatként kezeld. Ha több long egyezik, a megadott Related Video `videoId`-jával oldd fel az egyezést, vagy kérd meg a usert, hogy válasszon közülük.
+- Egyértelmű találatnál olvasd be a metaadatokat, és a címből, a leírásból és az egyeztetett felszerelésből vedd át a Shorthöz releváns információt. A következő válasz elején egy sorban nevezd meg a forrásvideót, és add meg a helyi metaadatfájl linkjét. A Short saját videóazonosítóját, playlistjét és ütemezését külön kezeld. Csak akkor kérdezd meg, mi a téma, ha nem találtál azonos kezdetű long forrást.
+
 Ha a user Shortot választott és még nem adott meg kapcsolódó videót, kérdezd
 meg, melyik a teljes videó YouTube-linkje, vagy kihagyjuk-e a Related Videót.
 Ha egy sorozat Shortjai ugyanarra a teljes videóra mutatnak, egyszer kérd be a
@@ -76,7 +82,7 @@ A Short MD-jét a link vagy a kihagyás egyeztetése után készítsd el.
 
 A publikálási dátum kötelező: ha a user nem ad meg dátumot, kérdezd meg, és ne válassz helyette. Az aktuális dátumot a `config/settings.json` időzónájában határozd meg; relatív publikálási dátumot kizárólag ebből számolj. Ha a relatív dátum ebből sem egyértelmű, kérdezz vissza. Ha nincs külön idő megadva, az időpont 16:00.
 
-Ha a user megad egy videótémát, alapértelmezés szerint készítsd el:
+Ha a videótéma ismert, alapértelmezés szerint készítsd el:
 
 1. a SEO-optimalizált YouTube-címet;
 2. a SEO-optimalizált YouTube-leírást;
@@ -84,7 +90,7 @@ Ha a user megad egy videótémát, alapértelmezés szerint készítsd el:
 
 Soha ne kérd a usertől, hogy ő írja meg vagy SEO-optimalizálja a címet. Készíts
 három számozott SEO-címjavaslatot, és a chatben jelöld, melyiket ajánlod.
-Kizárólag a három címet írd a chatbe. Várd meg, amíg a user egy sorszámmal
+A címválasztásnál a három címet írd a chatbe. Ha ugyanebben a válaszban jelzed először a Short long forrását, a három cím előtt add meg az egysoros forrásjelzést. Várd meg, amíg a user egy sorszámmal
 választ; ne kezdj más metaadatot írni vagy fájlt létrehozni a választás előtt.
 A leírást te készítsd el. A videómappa nevével egyező `.md` fájlba kizárólag a kiválasztott cím kerüljön;
 a másik két javaslat és az „ajánlott” minősítés ne. A többi hiányzó adatot
@@ -238,20 +244,24 @@ az egyeztetett új indításhoz.
 
 ## Commitüzenet
 
-A workflow sikeres befejezésekor vagy hibás leállásakor a chatválasz végére
-írj egy másolható commitüzenetet. Formátuma `add yt <alapnév>`, ahol az alapnév
-a videó metaadatfájljának pontos neve kiterjesztés nélkül. Ha a fájl még nem
-készült el, a szokásos névadási szabály szerint képzett alapnevet használd.
+A workflow sikeres befejezésekor vagy hibás leállásakor a chatválasz utolsó
+sorában mindig pontosan egy másolható commitüzenet szerepeljen. Előtte hagyj
+üres sort. Az üzenet önálló sorba kerüljön, címke, felsorolásjel, idézőjel vagy
+kódformázás nélkül.
 
-A commitüzenet önálló sor legyen, előtte üres sorral. A sorban csak az üzenet
-szerepeljen, címke, felsorolásjel, idézőjel vagy kódformázás nélkül. Long
-videónál hagyj utána egy üres sort, majd a válasz utolsó sorába pontosan ezt írd:
+Egy videónál a formátum `add yt <alapnév>`. Az alapnév a videó
+metaadatfájljának pontos neve kiterjesztés nélkül. Ha a fájl még nem készült
+el, a szokásos névadási szabály szerint képzett alapnevet használd.
+
+Short-sorozathoz egy közös commitüzenetet adj a közös fájlalapnévvel és a
+sorszámtartománnyal, például `add yt 20261227 thaifold kajak short 01-08`.
+
+Long videónál a commitüzenet előtt önálló sorban pontosan ezt írd:
 
 Allitsd be az END SCREEN-t kezzel!
 
-Shortnál sikeres alkalmazás után, ha van egyeztetett Related Video, a válasz
-utolsó sorában add meg a linkjét, és jelezd, hogy a Studio Related Video
-mezőjét kézzel kell beállítani. A kihagyott Related Video esetén a commitüzenet
-zárja a választ.
+Shortnál sikeres alkalmazás után, ha van egyeztetett Related Video, add meg
+a linkjét a commitüzenet előtt, és jelezd, hogy a Studio Related Video
+mezőjét kézzel kell beállítani.
 
 A közbenső egyeztetés és jóváhagyáskérés alatt még ne adj commitüzenetet.
