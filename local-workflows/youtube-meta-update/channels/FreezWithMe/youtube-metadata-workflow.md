@@ -210,3 +210,18 @@ visszaolvasás után siker. `error`, `unknown` vagy megmaradt `updating` esetén
 ne állítsd vissza automatikusan `ready`-ra, és ne indíts új módosítást. Előbb az
 n8n-futást és a tényleges YouTube-állapotot ellenőrizd, és külön user-kérés szükséges
 az egyeztetett új indításhoz.
+
+## Commitüzenet
+
+A workflow sikeres befejezésekor vagy hibás leállásakor a chatválasz végére
+írj egy másolható commitüzenetet. Formátuma `add yt <alapnév>`, ahol az alapnév
+a videó metaadatfájljának pontos neve kiterjesztés nélkül. Ha a fájl még nem
+készült el, a szokásos névadási szabály szerint képzett alapnevet használd.
+
+A commitüzenet önálló sor legyen, előtte üres sorral. A sorban csak az üzenet
+szerepeljen, címke, felsorolásjel, idézőjel vagy kódformázás nélkül. Hagyj utána
+egy üres sort, majd a válasz utolsó sorába pontosan ezt írd:
+
+Allitsd be az END SCREEN-t kezzel!
+
+A közbenső egyeztetés és jóváhagyáskérés alatt még ne adj commitüzenetet.
