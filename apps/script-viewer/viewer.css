@@ -75,6 +75,10 @@ button:active:not(:disabled) {
     padding: 5px 8px;
     font-size: 13px;
 }
+#recordingCount {
+    align-self: center;
+    font-size: 13px;
+}
 .cuebar {
     padding: 8px 12px;
     background: #f1f4f1;

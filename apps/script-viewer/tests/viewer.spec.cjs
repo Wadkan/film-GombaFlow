@@ -21,6 +21,8 @@ test('filter and read a recording script', async ({ page }) => {
   await page.evaluate(({ script, core }) => { window.__viewerHost = { script, core }; }, { script, core });
   await page.setContent(directHtml);
   await page.evaluate(script => window.viewerOpen(script), script);
+  const recordingCount = page.locator('#typesBtn + #recordingCount');
+  await expect(recordingCount).toHaveText('16/16');
   await expect(page.locator('#partInfo')).toBeVisible();
   await expect(page.locator('#partDetails')).toHaveText(/^#1 - /);
   await page.getByLabel('Fejezet').selectOption({ label: 'C4 — Megvalósítás' });
@@ -31,6 +33,7 @@ test('filter and read a recording script', async ({ page }) => {
   await page.getByLabel('Képernyő-akció').uncheck();
   await page.getByRole('button', { name: 'Bezárás' }).click();
   await page.getByLabel('Keresés a narrációban').fill('gomba-gemma');
+  await expect(recordingCount).toHaveText('0/0');
   await expect(page.locator('#results .result')).toHaveCount(0);
   await expect(page.locator('#partDetails')).toBeHidden();
   await page.getByLabel('Keresés a narrációban').fill('modell');
@@ -53,6 +56,7 @@ test('filter and read a recording script', async ({ page }) => {
   await expect(page.locator('#cue')).toContainText('script 2 serpenyő');
   await page.getByLabel('Felvéve', {exact:true}).click();
   await expect(page.locator('#cue')).toContainText('script 3 serpenyő');
+  await expect(recordingCount).toHaveText('15/16');
   await page.getByLabel('Keresés a narrációban').fill('16 gigabájt');
   await page.locator('#results .result').last().click();
   await page.getByRole('button', {name:/Tartalomtípusok/}).click();

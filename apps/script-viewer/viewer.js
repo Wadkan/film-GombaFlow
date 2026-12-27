@@ -68,14 +68,13 @@ function fillFilter(id, values, label) {
         el.appendChild(o);
     }
 }
-function matches() {
+function matches(status = $("status").value) {
     const q = $("search").value.toLocaleLowerCase("hu");
     return parts.filter((p) =>
         ($("chapter").value === "all" || p.chapter === $("chapter").value) &&
         ($("clip").value === "all" || p.clip === $("clip").value) &&
         ($("location").value === "all" || $("location").value === p.location) &&
-        ($("status").value === "all" ||
-            ($("status").value === "yes") === recorded.has(p.id)) &&
+        (status === "all" || (status === "yes") === recorded.has(p.id)) &&
         (!q || p.narration.toLocaleLowerCase("hu").includes(q))
     );
 }
@@ -155,6 +154,7 @@ window.viewerShowLibrary = (view = {}) => {
             : "<p>Nincs mentett script</p>"
     }<button id=\"pickScript\">Másik MD megnyitása…</button></div>`;
     $("partDetails").hidden = true;
+    $("recordingCount").hidden = true;
     $("cue").textContent = "Offline könyvtár";
     $("record").disabled = true;
     $("prev").disabled = true;
@@ -214,6 +214,11 @@ $("toggleBottom").onclick = () =>
 
 function render() {
     const list = matches();
+    const filteredParts = $("status").value === "all" ? list : matches("all");
+    const remaining = filteredParts.filter((part) => !recorded.has(part.id)).length;
+    const recordingCount = $("recordingCount");
+    recordingCount.textContent = `${remaining}/${filteredParts.length}`;
+    recordingCount.hidden = false;
     if (!list.some((p) => p.id === parts[index]?.id)) {
         index = list.length ? parts.indexOf(list[0]) : -1;
     }
