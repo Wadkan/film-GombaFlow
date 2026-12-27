@@ -40,7 +40,7 @@ Ez valódi módosítás: playlist-tagságot, címet, leírást, kategóriát,
 privát láthatóságot, a jóváhagyott jövőbeli publikálási időt, a cím és leírás
 nyelvét, valamint a valósághű módosított/szintetikus tartalom jelölését állítja be.
 Az n8n nem alkalmazza a JSON `tags` értékét a YouTube-on; a meglévő YouTube-tageket
-átviszi a videófrissítéskor. A beszélt videó nyelvét az agent a külön Studio-targettel állítja be a JSON
+átviszi a videófrissítéskor. Long videónál a beszélt videó nyelvét az agent a külön Studio-targettel állítja be a JSON
 `defaultLanguage` értéke alapján:
 `make -C n8n-workflows/youtube-upload studio META="/teljes/út/meta.json"`.
 Ez csak a sikeres n8n-frissítés utáni `updated` JSON-t fogadja el, és nem írja azt.
@@ -48,6 +48,7 @@ Első kézi belépés: `make -C n8n-workflows/youtube-upload login`.
 Telepítés, profil, külön gépi eredmény és a helyi tesztelés határa:
 [Studio README](../../n8n-workflows/youtube-upload/README.md).
 A Studio-lépés végén az Ask Studio nyílik meg a kitöltött thumbnailprompttal.
+Shortnál a folyamat az n8n-frissítéssel zárul.
 A záróképernyőt a felhasználó kézzel állítja.
 Siker csak visszaolvasással igazolt egyezés után lehet `updated`.
 A válasz tartalmazza a videó linkjét, az n8n `executionId` értékét és a megerősített
@@ -128,6 +129,12 @@ a még hátralévő feldolgozási idő tovább korlátozza. A jövőbeli publik�
 
 ## Telepítés és titok
 
+A repo gyökeréből indítsd el az n8n stacket a `make start-n8n` paranccsal.
+Ha új, üres n8n volume-ról indulsz, csatlakoztasd a csatorna YouTube OAuth
+fiókját az n8n-ben, majd írd be az új credential azonosítóját és nevét a
+[`config/channels.json`](config/channels.json) fájl `youtubeCredential` mezőjébe.
+Ezután futtasd a telepítőt:
+
 ```sh
 python3 n8n-workflows/scripts/install-youtube-meta-connection.py
 ```
@@ -146,6 +153,21 @@ Másik repón kívüli helyhez `--config <útvonal>` adható. Manuális beállí
 Production URL: `http://127.0.0.1:5678/webhook/youtube-meta-connection`.
 Ez az agent host hálózati környezetéből igazoltan elérhető; sandboxban külön helyi
 hálózati jogosultság szükséges. Nem helyi HTTP-cím tiltott, távoli címhez HTTPS kell.
+
+## Short-keresés kipróbálása
+
+A Short címelőtag-keresés ugyanazon a `youtubeMetaConnection` webhookon fut.
+Újratelepítés után ezzel próbálható ki, YouTube-írás nélkül:
+
+```sh
+python3 local-workflows/youtube-meta-update/youtube_meta_update.py \
+  list-short-drafts --channel freezwithme "20260207 thailand kayak"
+```
+
+A várt válasz `status: listed`, `candidates` lista és `youtubeModified: false`.
+A lista előtag alapján egyező, privát, még nem időzített feltöltéseket mutat.
+Találatoknál a `selectionRequired: true` jelzi, hogy külön meg kell erősíteni,
+melyik videó valódi Short-draft. Az üres lista érvényes eredmény.
 
 ## Automatizált és kézi próba
 
@@ -168,8 +190,10 @@ videó elutasítása `preflight` hívással ellenőrizhető.
 
 ## Thumbnailprompt
 
-Az agent a metaadat-MD végén, ugyanabban a generálási és jóváhagyási körben
-készít thumbnailpromptot. Jóváhagyás után a teljes prompt a JSON
+Shortnál a thumbnailprompt kimarad az MD-ből és a JSON-ból, és az agent
+kihagyja az Ask Studio lépést. Long videónál az agent a metaadat-MD végén,
+ugyanabban a generálási és jóváhagyási körben készít thumbnailpromptot.
+Jóváhagyás után a teljes prompt a JSON
 `thumbnailPrompt` mezőjébe kerül. Ez a mező nem YouTube-leírás és az n8n nem
 alkalmazza az API-n. A Studio-script a folyamat végén kitölti vele az Ask Studio
 mezőjét, elküldés nélkül; a böngészőben a user folytatja a munkát.

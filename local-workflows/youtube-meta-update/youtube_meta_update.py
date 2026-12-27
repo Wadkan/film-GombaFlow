@@ -176,6 +176,14 @@ def decode_result(body: bytes, http_status: int, operation: str = "update") -> d
     except (UnicodeDecodeError, json.JSONDecodeError):
         result = None
     states = FINAL_STATES | ({"validated"} if operation in {"check", "preflight"} else set())
+    if operation == "list-short-drafts":
+        states = {"listed", "error", "unknown"}
+        if isinstance(result, dict) and result.get("status") == "listed":
+            candidates = result.get("candidates")
+            if not isinstance(candidates, list) or result.get("selectionRequired") is not bool(
+                candidates
+            ):
+                result = None
     if not isinstance(result, dict) or result.get("status") not in states:
         return {
             "status": "unknown",
@@ -353,6 +361,13 @@ def make_parser() -> argparse.ArgumentParser:
     preflight_parser.add_argument("--config")
     preflight_parser.add_argument("meta_json", type=pathlib.Path)
     preflight_parser.add_argument("--timeout", type=float, default=120)
+    drafts_parser = commands.add_parser(
+        "list-short-drafts", help="Privát, még nem időzített feltöltések keresése címelőtaggal"
+    )
+    drafts_parser.add_argument("title_prefix")
+    drafts_parser.add_argument("--channel", required=True, help="csatornakulcs a regiszterből")
+    drafts_parser.add_argument("--config")
+    drafts_parser.add_argument("--timeout", type=float, default=120)
     return parser
 
 
@@ -365,6 +380,18 @@ def main(argv: list[str] | None = None) -> int:
             return configure(path, args.webhook_url)
         if not 0 < args.timeout <= MAX_TIMEOUT_SECONDS:
             raise ClientError(f"a timeout 0 és {MAX_TIMEOUT_SECONDS} másodperc közé essen")
+        if args.command == "list-short-drafts":
+            prefix = args.title_prefix.strip()
+            if not 0 < len(prefix) <= 100:
+                raise ClientError("adj meg egy legfeljebb 100 karakteres címelőtagot")
+            result = call_webhook(
+                {"channelKey": args.channel, "titlePrefix": prefix},
+                load_config(path),
+                args.timeout,
+                args.command,
+            )
+            print(json.dumps(result, ensure_ascii=False))
+            return 0 if result["status"] == "listed" else 1
         meta_path = args.meta_json.expanduser().resolve(strict=True)
         current = read_ready_meta(meta_path)
         config = load_config(path)

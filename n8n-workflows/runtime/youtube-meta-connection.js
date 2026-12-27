@@ -19,8 +19,21 @@ function isFutureTimestamp(value) {
 
 function run(input) {
   const meta = input.body;
+  if (input.operation === 'list-short-drafts') {
+    if (typeof meta?.titlePrefix !== 'string' || !meta.titlePrefix.trim() || meta.titlePrefix.length > 100) {
+      return fail(400, 'input', 'INVALID_PREFIX', 'Adj meg egy legfeljebb 100 karakteres címelőtagot.');
+    }
+    const channelsPath = process.env.YOUTUBE_META_CHANNELS_PATH || '/data/youtube-meta-config/channels.json';
+    const registry = JSON.parse(fs.readFileSync(channelsPath, 'utf8'));
+    const channel = registry.channels.find(item => item.enabled && item.key === meta.channelKey &&
+      item.youtubeCredential?.type === 'youTubeOAuth2Api' && item.youtubeCredential.id === input.credentialId);
+    if (!channel) {
+      return fail(403, 'channel-registry', 'CHANNEL_MISMATCH', 'A csatorna nem egyezik a beállított YouTube-fiókkal.');
+    }
+    return require('./youtube-short-drafts').start({channelId: channel.youtubeChannelId, prefix: meta.titlePrefix.trim()});
+  }
   if (!['check', 'preflight', 'update'].includes(input.operation)) {
-    return fail(400, 'input', 'INVALID_OPERATION', 'A művelet check, preflight vagy update legyen.');
+    return fail(400, 'input', 'INVALID_OPERATION', 'Ismeretlen YouTube-metaadat-művelet.');
   }
   if (!meta || typeof meta !== 'object' || Array.isArray(meta) || meta.status !== 'ready') {
     return fail(400, 'input', 'INVALID_META', 'Ready állapotú meta JSON objektum szükséges.');
