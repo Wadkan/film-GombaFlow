@@ -93,10 +93,11 @@ A választ a csak megadott formátumokban add. Ha file-ba kell írni az outputot
 
 ## Title
 
+- Mindhárom címjavaslat legyen rövid, hogy a teljes cím a kötelező hashtaggel együtt kiférjen a YouTube mobilnézetében. A videó fő témáját fogalmazd meg néhány szóban.
 - A cím legfeljebb 100 karakter legyen.
 - A legfontosabb keresőkifejezés lehetőleg a cím elejére kerüljön.
 - A címben mindig szerepeljen a kiválasztott csatorna `channels.json`-beli `requiredDescriptionHashtag` értéke.
-- Ha természetesen belefér a 100 karakteres limitbe, a címben is szerepelhetnek a videóhoz illő, SEO-szempontból fontos hashtagek; ne rövidítsd vagy gyengítsd miattuk a címet.
+- További SEO-hashtaget csak akkor tegyél a címbe, ha a teljes cím így is rövid marad és kifér mobilon.
 - Ha a user shortot kér, legyen a cím rövidebb és ütősebb.
 
 ## Description
