@@ -32,17 +32,23 @@ function run(input) {
     }
     return require('./youtube-short-drafts').start({channelId: channel.youtubeChannelId, prefix: meta.titlePrefix.trim()});
   }
-  if (!['check', 'preflight', 'update'].includes(input.operation)) {
+  if (!['check', 'preflight', 'update', 'schedule-long'].includes(input.operation)) {
     return fail(400, 'input', 'INVALID_OPERATION', 'Ismeretlen YouTube-metaadat-művelet.');
   }
-  if (!meta || typeof meta !== 'object' || Array.isArray(meta) || meta.status !== 'ready') {
-    return fail(400, 'input', 'INVALID_META', 'Ready állapotú meta JSON objektum szükséges.');
+  const scheduling = input.operation === 'schedule-long';
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta) ||
+      meta.status !== (scheduling ? 'updated' : 'ready')) {
+    return fail(400, 'input', 'INVALID_META', scheduling ?
+      'Igazoltan frissített long meta JSON szükséges.' : 'Ready állapotú meta JSON objektum szükséges.');
   }
+  const unlistedLong = meta.privacyStatus === 'unlisted' &&
+    typeof meta.thumbnailPrompt === 'string' && Boolean(meta.thumbnailPrompt.trim());
   const strings = ['channelKey', 'youtubeChannelId', 'videoId', 'title', 'description', 'categoryId',
     'playlistId', 'privacyStatus', 'youtube_scheduled_at'];
   if (strings.some(key => typeof meta[key] !== 'string' || !meta[key].trim()) ||
       !Array.isArray(meta.tags) || meta.tags.some(tag => typeof tag !== 'string' || !tag.trim()) ||
-      Array.from(meta.title).length > 100 || meta.privacyStatus !== 'private' ||
+      Array.from(meta.title).length > 100 || (!unlistedLong && meta.privacyStatus !== 'private') ||
+      (scheduling && !unlistedLong) ||
       !isFutureTimestamp(meta.youtube_scheduled_at)) {
     return fail(400, 'input', 'INVALID_FIELDS', 'Hiányos vagy hibás metaadat, láthatóság vagy jövőbeli időzítés.');
   }
@@ -67,7 +73,7 @@ function run(input) {
     return {httpCode: 200, response: {status: 'preflight-ready', youtubeModified: false},
       preflight: {meta, credentialId: channel.youtubeCredential.id}};
   }
-  return require('./youtube-meta-update').start(meta, String(input.executionId || ''));
+  return require('./youtube-meta-update').start(meta, String(input.executionId || ''), input.operation);
 }
 
 let input;

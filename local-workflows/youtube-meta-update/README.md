@@ -59,6 +59,24 @@ Kilépési kód: `0` igazolt siker; `1` visszakapott `error`/`unknown`; `2` hely
 bemeneti/konfigurációs hiba vagy tiltott újraindítás. A `--timeout 30` rövidebb
 várakozást állít; legfeljebb 120 másodperc engedélyezett. Nincs automatikus újraküldés.
 
+### Long videó kétlépcsős API-frissítése
+
+A jóváhagyott long JSON-ban szerepeljen `privacyStatus: "unlisted"`, a
+`thumbnailPrompt` és a végleges jövőbeli `youtube_scheduled_at`. A `preflight`
+a privát, még nem időzített feltöltést ellenőrzi. Az `update` nem listázott
+láthatóságot állít be, időzítés nélkül, és az eredeti dátumot megőrzi a JSON-ban.
+
+Az időzítés indításához ugyanazt az igazolt `updated` JSON-t használd:
+
+```sh
+python3 local-workflows/youtube-meta-update/youtube_meta_update.py schedule-long /teljes/út/meta.json
+```
+
+A parancs az eredeti n8n-frissítéshez kötve, az egyeztetett dátumra állítja be
+a még nem listázott long videó időzítését. A `scheduled` eredményt a YouTube
+írási válasza igazolja. A helyi `scheduleResult` mező külön tárolja az
+eredményt. Hiba vagy bizonytalan eredmény esetén a parancs nem indít új próbát.
+
 ## Írási sorrend és ellenőrzések
 
 Az n8n egyezteti a hitelesített csatornát a regiszterrel, a videó tulajdonosát,

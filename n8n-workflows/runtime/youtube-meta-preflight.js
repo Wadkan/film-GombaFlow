@@ -19,7 +19,7 @@ function safeMessage(value, fallback) {
 }
 
 function validate(input) {
-  const {stage, meta, api, executionId} = input;
+  const {stage, meta, api, executionId, operation} = input;
   const step = `youtube-${stage}`;
   const fail = (httpCode, code, message, extra = {}) => result(httpCode,
     {status:'error', step, code, message, ...extra}, executionId);
@@ -54,7 +54,10 @@ function validate(input) {
     if (video.snippet?.channelId !== meta.youtubeChannelId) {
       return fail(403, 'VIDEO_CHANNEL_MISMATCH', 'A videó nem a regiszter szerinti csatornához tartozik.');
     }
-    if (video.status?.privacyStatus !== 'private') {
+    if (operation === 'schedule-long' && video.status?.privacyStatus !== 'unlisted') {
+      return fail(409, 'VIDEO_NOT_UNLISTED', 'Az időzítés előtt a long videónak nem listázottnak kell lennie.');
+    }
+    if (operation !== 'schedule-long' && video.status?.privacyStatus !== 'private') {
       return fail(409, 'VIDEO_NOT_PRIVATE', 'Csak jelenleg privát videó frissíthető.');
     }
     if (video.status.publishAt) {

@@ -136,6 +136,12 @@ class YoutubeMetaWriteFlowTests(unittest.TestCase):
             meta["youtube_scheduled_at"] = (
                 datetime.datetime.now(datetime.UTC) + datetime.timedelta(seconds=publish_after)
             ).isoformat()
+        if scenario.startswith("long-unlisted"):
+            meta.update(
+                privacyStatus="unlisted",
+                thumbnailPrompt="Prepare a test thumbnail",
+                containsSyntheticMedia=True,
+            )
         path = pathlib.Path(self.folder.name) / (uuid.uuid4().hex + ".json")
         path.write_text(json.dumps(meta))
         run = subprocess.run(
@@ -169,6 +175,70 @@ class YoutubeMetaWriteFlowTests(unittest.TestCase):
     def entries(self, scenario):
         raw = docker("exec", "-T", "n8n", "cat", "/tmp/youtube-write-api.log").stdout
         return [e for e in map(json.loads, raw.splitlines()) if e.get("scenario") == scenario]
+
+    def test_long_unlisted_update_then_schedule_without_rewriting_metadata(self):
+        run, update, path, meta = self.invoke("long-unlisted")
+        self.assertEqual(run.returncode, 0, update)
+        initial = json.loads(path.read_text())
+        first_write = [
+            entry["requestBody"]
+            for entry in self.entries("long-unlisted")
+            if entry["method"] == "PUT"
+        ]
+        self.assertEqual(len(first_write), 1)
+        self.assertEqual(first_write[0]["status"]["privacyStatus"], "unlisted")
+        self.assertIs(first_write[0]["status"]["containsSyntheticMedia"], True)
+        self.assertNotIn("publishAt", first_write[0]["status"])
+        copied_path = path.with_suffix(".copy.json")
+        copied_path.write_text(json.dumps(initial))
+
+        def schedule(meta_path):
+            return subprocess.run(
+                [
+                    "python3",
+                    str(CLI),
+                    "schedule-long",
+                    str(meta_path),
+                    "--config",
+                    str(self.config_path),
+                ],
+                text=True,
+                capture_output=True,
+                timeout=20,
+            )
+
+        run = schedule(path)
+        self.assertEqual(run.returncode, 0, run.stderr or run.stdout)
+        result = json.loads(run.stdout)
+        self.assertEqual(result["status"], "scheduled")
+        self.assertEqual(result["publishAt"], meta["youtube_scheduled_at"])
+        self.assertEqual(json.loads(path.read_text()), {**initial, "scheduleResult": result})
+        duplicate = schedule(copied_path)
+        self.assertEqual(duplicate.returncode, 1, duplicate.stderr or duplicate.stdout)
+        self.assertEqual(json.loads(duplicate.stdout)["code"], "VIDEO_RESERVED")
+        self.assertEqual(schedule(path).returncode, 2)
+
+        writes = [entry for entry in self.entries("long-unlisted") if entry["method"] != "GET"]
+        self.assertEqual([entry["method"] for entry in writes], ["POST", "PUT", "PUT"])
+        self.assertTrue(all(entry["reservedBeforeWrite"] for entry in writes))
+        self.assertEqual(
+            writes[-1]["requestBody"],
+            {
+                "id": VIDEO,
+                "status": {
+                    "privacyStatus": "private",
+                    "publishAt": meta["youtube_scheduled_at"],
+                    "embeddable": True,
+                    "selfDeclaredMadeForKids": False,
+                },
+            },
+        )
+
+    def test_long_unlisted_requires_write_confirmation_of_synthetic_media(self):
+        run, response, _, _ = self.invoke("long-unlisted-unconfirmed")
+        self.assertEqual(run.returncode, 1, response)
+        self.assertEqual(response["status"], "unknown")
+        self.assertEqual(response["uncertainStep"], "video-update")
 
     def failed(self, execution_id):
         import time

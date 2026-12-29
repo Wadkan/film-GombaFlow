@@ -125,14 +125,30 @@ def load_config(path: pathlib.Path) -> dict:
     return config
 
 
-def read_ready_meta(path: pathlib.Path) -> dict:
+def read_meta(path: pathlib.Path, *, scheduling: bool = False) -> dict:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ClientError(f"nem olvasható meta JSON: {path}") from exc
     if not isinstance(value, dict):
         raise ClientError("a meta JSON gyökere objektum legyen")
-    if value.get("status") != "ready":
+    if scheduling:
+        result = value.get("updateResult")
+        if (
+            value.get("status") != "updated"
+            or value.get("privacyStatus") != "unlisted"
+            or not isinstance(result, dict)
+            or result.get("status") != "updated"
+            or result.get("step") != "verification"
+            or result.get("videoId") != value.get("videoId")
+            or result.get("partialSuccess") is not False
+            or not isinstance(result.get("executionId"), str)
+            or not result["executionId"]
+        ):
+            raise ClientError("időzítéshez igazoltan frissített unlisted long JSON szükséges")
+        if "scheduleResult" in value:
+            raise ClientError("ehhez a fájlhoz már indult időzítés")
+    elif value.get("status") != "ready":
         raise ClientError("csak ready státuszú meta JSON küldhető el")
     missing = sorted(REQUIRED_META_FIELDS - value.keys())
     if missing:
@@ -157,8 +173,11 @@ def read_ready_meta(path: pathlib.Path) -> dict:
         not isinstance(value["thumbnailPrompt"], str) or not value["thumbnailPrompt"].strip()
     ):
         raise ClientError("érvénytelen metaadatmező: thumbnailPrompt")
-    if len(value["title"]) > 100 or value["privacyStatus"] != "private":
-        raise ClientError("legfeljebb 100 karakteres cím és private láthatóság szükséges")
+    unlisted_long = value["privacyStatus"] == "unlisted" and bool(value.get("thumbnailPrompt"))
+    if len(value["title"]) > 100 or (value["privacyStatus"] != "private" and not unlisted_long):
+        raise ClientError(
+            "legfeljebb 100 karakteres cím és private vagy long unlisted láthatóság szükséges"
+        )
     try:
         scheduled = datetime.datetime.fromisoformat(
             value["youtube_scheduled_at"].replace("Z", "+00:00")
@@ -176,6 +195,8 @@ def decode_result(body: bytes, http_status: int, operation: str = "update") -> d
     except (UnicodeDecodeError, json.JSONDecodeError):
         result = None
     states = FINAL_STATES | ({"validated"} if operation in {"check", "preflight"} else set())
+    if operation == "schedule-long":
+        states = {"scheduled", "error", "unknown"}
     if operation == "list-short-drafts":
         states = {"listed", "error", "unknown"}
         if isinstance(result, dict) and result.get("status") == "listed":
@@ -280,10 +301,15 @@ def video_lock(meta: dict):
         os.close(descriptor)
 
 
-def write_result(path: pathlib.Path, current: dict, result: dict) -> None:
+def write_result(
+    path: pathlib.Path, current: dict, result: dict, *, scheduling: bool = False
+) -> None:
     updated = dict(current)
-    updated["status"] = result["status"]
-    updated["updateResult"] = result
+    if scheduling:
+        updated["scheduleResult"] = result
+    else:
+        updated["status"] = result["status"]
+        updated["updateResult"] = result
     original_mode = stat.S_IMODE(path.stat().st_mode)
     temporary_name = None
     try:
@@ -349,6 +375,12 @@ def make_parser() -> argparse.ArgumentParser:
     )
     update_parser.add_argument("meta_json", type=pathlib.Path)
     update_parser.add_argument("--timeout", type=float, default=120)
+    schedule_parser = commands.add_parser(
+        "schedule-long", help="igazoltan frissített unlisted long videó időzítése"
+    )
+    schedule_parser.add_argument("--config")
+    schedule_parser.add_argument("meta_json", type=pathlib.Path)
+    schedule_parser.add_argument("--timeout", type=float, default=120)
     check_parser = commands.add_parser(
         "check", help="kapcsolat és bemenet ellenőrzése YouTube-módosítás nélkül"
     )
@@ -393,19 +425,25 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(result, ensure_ascii=False))
             return 0 if result["status"] == "listed" else 1
         meta_path = args.meta_json.expanduser().resolve(strict=True)
-        current = read_ready_meta(meta_path)
+        scheduling = args.command == "schedule-long"
+        current = read_meta(meta_path, scheduling=scheduling)
         config = load_config(path)
         if args.command in {"check", "preflight"}:
             result = call_webhook(current, config, args.timeout, args.command)
             print(json.dumps(result, ensure_ascii=False))
             return 0 if result["status"] == "validated" else 1
         with video_lock(current):
-            current = read_ready_meta(meta_path)
-            write_result(meta_path, current, {"status": "updating", "step": "dispatch"})
-            result = call_webhook(current, config, args.timeout)
-            write_result(meta_path, current, result)
+            current = read_meta(meta_path, scheduling=scheduling)
+            write_result(
+                meta_path,
+                current,
+                {"status": "updating", "step": "dispatch"},
+                scheduling=scheduling,
+            )
+            result = call_webhook(current, config, args.timeout, args.command)
+            write_result(meta_path, current, result, scheduling=scheduling)
         print(json.dumps(result, ensure_ascii=False))
-        return 0 if result["status"] == "updated" else 1
+        return 0 if result["status"] == ("scheduled" if scheduling else "updated") else 1
     except ClientError as exc:
         print(str(exc), file=sys.stderr)
         return 2
