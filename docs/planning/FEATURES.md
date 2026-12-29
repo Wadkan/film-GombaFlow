@@ -69,4 +69,4 @@ Retired
 
 ## FEATURE-9
 
-[Order filmed takes using camera timecode](features/FEATURE-9.md)
+Moved to another repository; plan removed here. ID retired, do not reuse.

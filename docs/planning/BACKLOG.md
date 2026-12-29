@@ -22,5 +22,3 @@ add a new backlog item.
 bump checkpoint for the versioned API contract.
 
 ## Ordered Backlog
-
-- [FEATURE-9 — Order filmed takes using camera timecode](features/FEATURE-9.md) · Migration: no · API bump: no
