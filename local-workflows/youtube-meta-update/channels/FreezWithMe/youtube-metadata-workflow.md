@@ -198,8 +198,8 @@ alkalmazási engedély; a puszta MD-jóváhagyás pedig továbbra is csak a JSON
 elkészítését engedi.
 
 Short esetén az alkalmazás az n8n `update` eredményével zárul. Hagyd ki a
-Studio-lépést és az Ask Studio megnyitását. A Related Video mezőt a user
-kézzel állítja be a YouTube Studio-ban, ha adott meg linket.
+lent leírt long Studio-lépést és az Ask Studio megnyitását. A külön Related
+Video átadást a [Commitüzenet](#commitüzenet) szakasz írja le.
 
 Long videónál sikeres n8n `update` után az agent a repo gyökeréből futtassa:
 
@@ -244,10 +244,10 @@ az egyeztetett új indításhoz.
 
 ## Commitüzenet
 
-A workflow sikeres befejezésekor vagy hibás leállásakor a chatválasz utolsó
-sorában mindig pontosan egy másolható commitüzenet szerepeljen. Előtte hagyj
-üres sort. Az üzenet önálló sorba kerüljön, címke, felsorolásjel, idézőjel vagy
-kódformázás nélkül.
+A workflow sikeres befejezésekor vagy hibás leállásakor írj pontosan egy
+másolható commitüzenetet. Előtte hagyj üres sort. Az üzenet önálló sorba
+kerüljön, címke, felsorolásjel, idézőjel vagy kódformázás nélkül. Ez legyen a
+chatválasz utolsó sora, kivéve az alábbi Short Related Video átadást.
 
 Egy videónál a formátum `add yt <alapnév>`. Az alapnév a videó
 metaadatfájljának pontos neve kiterjesztés nélkül. Ha a fájl még nem készült
@@ -260,8 +260,15 @@ Long videónál a commitüzenet előtt önálló sorban pontosan ezt írd:
 
 Allitsd be az END SCREEN-t kezzel!
 
-Shortnál sikeres alkalmazás után, ha van egyeztetett Related Video, add meg
-a linkjét a commitüzenet előtt, és jelezd, hogy a Studio Related Video
-mezőjét kézzel kell beállítani.
+Ha az aktuális futás összes jóváhagyott Shortja igazolt `updated` eredményt
+kapott, és van egyeztetett Related Video, a commitüzenet után, külön
+bekezdésben írd ki: „Ha jóváhagyod, indítom a kapcsolódó videó beállítását
+[N] Shorthoz.” Ugyanott add meg az egyeztetett célvideó linkjét.
+
+A Short workflow ezzel befejeződött. A user kifejezett igenje után indítsd
+a külön [Related Video workflow-t](../../short-related-video/SKILL.md) az
+adott futás `updated` JSON-jaival és a jóváhagyott célvideóval. A külön
+futás eredménye nem része a Short alkalmazási eredményének. Jóváhagyás vagy
+egyeztetett célvideó hiányában az átadás nem indít Studio-műveletet.
 
 A közbenső egyeztetés és jóváhagyáskérés alatt még ne adj commitüzenetet.

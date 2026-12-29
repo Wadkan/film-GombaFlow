@@ -17,6 +17,9 @@ SCRIPT = ROOT / "n8n-workflows/youtube-upload/youtube_studio.py"
 spec = importlib.util.spec_from_file_location("youtube_studio", SCRIPT)
 studio = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(studio)
+with patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+    import short_related_video
+
 META = {
     "status": "updated",
     "videoId": "abcdefghijk",
@@ -41,6 +44,28 @@ def result():
 
 
 class InputTests(unittest.TestCase):
+    def test_related_batch_requires_verified_short_metadata(self):
+        channel_id = "UC" + "a" * 22
+        short = {key: value for key, value in META.items() if key != "thumbnailPrompt"}
+        short["youtubeChannelId"] = channel_id
+        target_id = "12345678901"
+        with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+            path = pathlib.Path(directory) / "short.json"
+            path.write_text(json.dumps(short))
+            self.assertEqual(
+                short_related_video.read_batch([path], channel_id, target_id), [short["videoId"]]
+            )
+            for changes in (
+                {"status": "ready"},
+                {"youtubeChannelId": "UC" + "b" * 22},
+                {"thumbnailPrompt": "Long workflow"},
+                {"updateResult": META["updateResult"] | {"videoId": target_id}},
+            ):
+                with self.subTest(changes=changes):
+                    path.write_text(json.dumps(short | changes))
+                    with self.assertRaises(short_related_video.StudioError):
+                        short_related_video.read_batch([path], channel_id, target_id)
+
     def test_validation_and_file_immutability(self):
         with tempfile.TemporaryDirectory(dir="/tmp") as directory:
             path = pathlib.Path(directory) / "meta.json"
@@ -233,6 +258,67 @@ class BrowserTests(unittest.TestCase):
 
     def fault(self, value):
         self.page.evaluate("value => localStorage.setItem('fault', value)", value)
+
+    def test_related_video_selects_by_id_and_leaves_existing_edits_alone(self):
+        short_id = META["videoId"]
+        target_id = "12345678901"
+        edit_url = f"{self.origin}/video/{short_id}/edit?hl=en"
+        self.page.set_default_timeout(1000)
+        self.page.route(
+            edit_url,
+            lambda route: route.fulfill(
+                content_type="text/html",
+                body="""
+                <ytcp-button id="save" style="display: contents">
+                    <ytcp-button-shape><button disabled>Save</button></ytcp-button-shape>
+                </ytcp-button>
+                <div id="paper-toast" hidden><span>Changes saved</span></div>
+                <ytcp-video-metadata-editor-sidepanel><ytcp-dropdown-trigger>
+                    <div class="label-text">Related video</div><div id="current">None</div>
+                </ytcp-dropdown-trigger></ytcp-video-metadata-editor-sidepanel>
+                <ytcp-dialog class="ytcp-video-pick-dialog"><tp-yt-paper-dialog hidden>
+                    <input>
+                    <ytcp-entity-card><div style="--thumb: /vi/wrongvideo1/frame.jpg">Same title</div></ytcp-entity-card>
+                    <ytcp-entity-card><div style="--thumb: /vi/12345678901/frame.jpg">Same title</div></ytcp-entity-card>
+                </tp-yt-paper-dialog></ytcp-dialog>
+                <script>
+                    const dialog = document.querySelector('tp-yt-paper-dialog');
+                    const save = document.querySelector('#save button');
+                    const current = document.querySelector('#current');
+                    current.textContent = localStorage.getItem('savedId') ? 'Same title' : 'None';
+                    save.disabled = !localStorage.getItem('dirty');
+                    document.querySelector('ytcp-dropdown-trigger').onclick = () => { dialog.hidden = false; };
+                    for (const card of document.querySelectorAll('ytcp-entity-card')) {
+                        card.onclick = () => {
+                            window.selected = card.firstElementChild.getAttribute('style').split('/')[2];
+                            current.textContent = card.innerText;
+                            save.disabled = false;
+                            dialog.hidden = true;
+                        };
+                    }
+                    save.onclick = () => {
+                        localStorage.setItem('savedId', window.selected);
+                        document.querySelector('#paper-toast').hidden = false;
+                    };
+                </script>
+                """,
+            ),
+        )
+        with patch.object(short_related_video, "ORIGIN", self.origin):
+            output = {"status": "pending"}
+            short_related_video.set_related(self.page, short_id, target_id, "Same title", output)
+            self.assertEqual(self.page.evaluate("localStorage.getItem('savedId')"), target_id)
+            self.assertEqual(output["status"], "saved-title-verified")
+
+            self.page.evaluate("localStorage.setItem('dirty', '1')")
+            output = {"status": "pending"}
+            with self.assertRaises(AssertionError):
+                short_related_video.set_related(
+                    self.page, short_id, target_id, "Same title", output
+                )
+            self.assertEqual(output["status"], "pending")
+            self.assertTrue(self.page.locator("tp-yt-paper-dialog").is_hidden())
+            self.assertEqual(self.page.evaluate("localStorage.getItem('savedId')"), target_id)
 
     def test_thumbnail_handoff_preserves_endscreen_without_reload_or_sending(self):
         old_endscreen = '[{"type":"Video","id":"previous"}]'
