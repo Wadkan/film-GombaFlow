@@ -219,10 +219,14 @@ Ez megnyitja a videóhoz tartozó Ask Studiót, beilleszti a jóváhagyott
 thumbnailpromptot és nyitva hagyja a lapot. Az első long szakasz végén a
 YouTube Studio felületén a videó továbbra is `Draft` állapotú. Ez a várt
 állapot a kézi átadáskor, `unlisted` láthatósággal és időzítés nélkül.
-Az Ask Studio eredményét a user
-nézi meg. A chatben kérd meg, hogy küldje el a promptot, készítse el és
-alkalmazza a thumbnailt, állítsa be kézzel az end screent, majd jelezze, ha
-mindkettő kész, és indulhatnak a hátralévő Studio-beállítások. Ezután állj meg.
+A chatben az állapotjelzés után számozott listában add át a user teendőit:
+
+1. Küldd el a beillesztett promptot az Ask Studióban.
+2. Nézd meg az eredményt, készítsd el a thumbnailt, és alkalmazd a videón.
+3. Állítsd be kézzel az end screent a YouTube Studióban.
+4. Ha a thumbnail és az end screen is kész, írd a chatbe, hogy „tovább”. Ekkor indulhatnak a hátralévő Studio-beállítások.
+
+Ezután állj meg, és várd meg a user visszajelzését.
 Ha a promptbeillesztés megakad, a kézi munkához add meg a Studio-linket és a
 másolható promptot.
 
