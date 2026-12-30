@@ -4,6 +4,25 @@ A helyi agent a jóváhagyott, `ready` meta JSON-t a védett n8n production
 webhooknak küldi. Az n8n natív HTTP Request node-jai a meglévő `YouTube account`
 credentiallel olvasnak és írnak; a CLI menti vissza az eredményt a helyi JSON-ba.
 
+## Csatornaválasztás és címadás
+
+Metaadat-egyeztetés előtt olvasd be a [`config/channels.json`](config/channels.json)
+regisztert. Ha több `enabled: true` csatorna van, az első üzenetben csak az
+aktív csatornákat sorold fel sorszámozva, a megjelenített nevükkel és az ismert
+YouTube-handle-jükkel. Várd meg a választást, mielőtt a videóról kérdezel. Egy
+aktív csatornát válassz automatikusan. Ha nincs aktív csatorna, állj meg.
+
+A kiválasztott bejegyzés `sourcePath` és `sourceFiles` mezői alapján töltsd be
+a csatornaszabályokat. Long és Short videóknál egyaránt a kiválasztott csatorna
+`channelHashtag` értékét illeszd be minden címjavaslatba, a végleges MD címébe
+és a JSON `title` mezőjébe. A teljes cím legfeljebb 100 karakter lehet. Ha a
+csatorna leírása csatornahashtaget kér, ott is ugyanezt az értéket használd.
+Hiányzó `channelHashtag` esetén jelezd a hiányos regiszterbejegyzést.
+
+A `youtubeCredential`, `youtubeChannelId` és `youtubeCategory` mezők a YouTube
+API-kapcsolathoz szükségesek. A GombaFlow választható címadáshoz és a szöveges
+metaadatok egyeztetéséhez. Az n8n jelenleg a FreezWithMe OAuth-kapcsolatát használja.
+
 ## Célvideó
 
 A `videoId` mező határozza meg a frissítendő videót. A workflow nem rögzít

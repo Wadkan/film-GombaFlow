@@ -19,19 +19,12 @@ stílus- és végrehajtási szabályainak forrása.
 
 ## Csatornaválasztás
 
-Ezután olvasd el a `config/channels.json` fájlt, és számold meg az aktív
-(`enabled: true`) csatornákat. Ha pontosan egy aktív csatorna van, használd azt
-kérdés nélkül. Ha több aktív csatorna van, az első üzeneted kizárólag a
-csatornaválasztás legyen: sorold fel őket sorszámozva a megjelenített nevükkel
-(és handle-jükkel, ha van), majd kérd meg a usert, hogy csak egy sorszámot
-küldjön. Ne kérdezz még a videóról. Ha nincs aktív csatorna, jelezd, hogy nincs
-kiválasztható csatorna, és ne folytasd az egyeztetést.
+Kövesd a [közös csatornaválasztási és címadási szabályt](../../README.md#csatornaválasztás-és-címadás).
+A további FreezWithMe-szabályokat a csatorna kiválasztása után alkalmazd.
 
-A csatorna kiválasztása után olvasd be annak `sourcePath` és `sourceFiles`
-mezőiben megadott forrásait, és az adott csatornához tartozó szabályokat
-alkalmazd. Ezután az első metaadat-egyeztető üzenetben kérdezd meg egyszerre a
-videóadatokat. Ne készíts agendát, és ne kérj címet vagy leírást. A hiányzó vagy
-nem egyértelmű kötelező adatokat csak ezután tisztázd.
+Az első metaadat-egyeztető üzenetben kérdezd meg egyszerre a videóadatokat.
+Ne készíts agendát, és ne kérj címet vagy leírást. A hiányzó vagy nem egyértelmű
+kötelező adatokat csak ezután tisztázd.
 
 ## Helyi végrehajtás
 
@@ -62,7 +55,7 @@ Ha a videótípus még nem egyértelmű, kérdezd meg, hogy Short vagy long vide
 
 A YouTube-link kötelező adat, mert a kész metaadatot egy már feltöltött videóhoz kell kapcsolni. A linkből nyerd ki a videóazonosítót (`videoId`): `youtube.com/watch?v=...`, `youtu.be/...` és `youtube.com/shorts/...` formátumot fogadj el. Ha a link nem egyértelműen egy videóra mutat, kérj javított linket; ne találgass. A `videoId` kerüljön az MD-be és az abból készített JSON-ba.
 
-Short-sorozatnál a repó gyökeréből futtasd a `python3 local-workflows/youtube-meta-update/youtube_meta_update.py list-short-drafts --channel freezwithme "<címelőtag>"` parancsot. A `candidates` lista címelőtag szerint egyező, privát, még nem időzített feltöltéseket tartalmaz. A YouTube API adataiból a kereső nem tudja igazolni, melyik valódi Studio Short-draft.
+Short-sorozatnál a repó gyökeréből futtasd a `python3 local-workflows/youtube-meta-update/youtube_meta_update.py list-short-drafts --channel "<kiválasztott csatorna key értéke>" "<címelőtag>"` parancsot. A `candidates` lista címelőtag szerint egyező, privát, még nem időzített feltöltéseket tartalmaz. A YouTube API adataiból a kereső nem tudja igazolni, melyik valódi Studio Short-draft.
 
 Mutasd meg a jelölteket számozva, címmel és linkkel. Kérd meg a usert, hogy erősítse meg, mely sorszámok tartoznak a sorozat még draft állapotú Shortjaihoz. Egyben is megerősítheti az egész megjelenített listát. A megerősítésig állj meg, és csak a konkrétan megerősített videóazonosítókhoz készíts metaadatot vagy indíts előellenőrzést. A szokásos MD-, JSON- és alkalmazási jóváhagyás ezután következik.
 
@@ -122,7 +115,7 @@ A választ a csak megadott formátumokban add. Ha file-ba kell írni az outputot
 - Mindhárom címjavaslat legyen rövid, hogy a teljes cím a kötelező hashtaggel együtt kiférjen a YouTube mobilnézetében. A videó fő témáját fogalmazd meg néhány szóban.
 - A cím legfeljebb 100 karakter legyen.
 - A legfontosabb keresőkifejezés lehetőleg a cím elejére kerüljön.
-- A címben mindig szerepeljen a kiválasztott csatorna `channels.json`-beli `requiredDescriptionHashtag` értéke.
+- A címen alkalmazd a [kiválasztott csatorna hashtagjére vonatkozó közös szabályt](../../README.md#csatornaválasztás-és-címadás).
 - További SEO-hashtaget csak akkor tegyél a címbe, ha a teljes cím így is rövid marad és kifér mobilon.
 - Ha a user shortot kér, legyen a cím rövidebb és ütősebb.
 
@@ -141,7 +134,7 @@ A választ a csak megadott formátumokban add. Ha file-ba kell írni az outputot
 - Ha a felszerelés nem található a listában, mondd meg pontosan, melyik név hiányzik. Javasold vagy az eredeti név változtatás nélküli beillesztését, vagy — ha a lista alapján van valóban hasonló tétel — nevezd meg lehetséges egyezésként, és kérdezd meg, melyiket használja. Hasonlóságot ne állíts biztos egyezésként.
 - Amíg a user nem erősítette meg, hogy az eredeti nevet vagy a javasolt listabeli nevet használhatod, ne tedd be a felszerelést a leírásba, és ne írd ki a `.md` fájlt. Jóváhagyás után a kiválasztott nevet pontosan, egyszer szerepeltesd a leírásban.
 - A gear-list egy videó descriptionjében csak egyszer szerepeljen.
-- A description legvégére kerüljön egy hashtagsor. Shortnál a [Short leírása](#short-leírása) szabály adja meg a hashtagsor helyét. A sorban a kiválasztott csatorna `channels.json`-beli `requiredDescriptionHashtag` értéke szerepeljen először, utána legfeljebb két további, SEO-szempontból legfontosabb hashtag jöjjön. Összesen legfeljebb három hashtag legyen.
+- A description legvégére kerüljön egy hashtagsor. Shortnál a [Short leírása](#short-leírása) szabály adja meg a hashtagsor helyét. A sorban a kiválasztott csatorna `channels.json`-beli `channelHashtag` értéke szerepeljen először, utána legfeljebb két további, SEO-szempontból legfontosabb hashtag jöjjön. Összesen legfeljebb három hashtag legyen.
 - A további hashtageket a videó alapján válaszd: érdekes helyszínnél a helyszín, sportnál vagy eszköznél a releváns tevékenység (például SUP, bringázás, túrázás, kajakozás vagy terepfutás), felszerelésbemutatónál a fő termék, többféle felszerelés bemutatásakor pedig egy megfelelő gyűjtőtéma (például főzés vagy bikepacking gear) legyen a legfontosabbak között. Keress természetes, SEO-szempontból erős hashtaget; ne válassz általános vagy a videóhoz nem illő címkét.
 - A leírás törzse és a felszereléslista maradjon a hashtagsor előtt.
 

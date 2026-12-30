@@ -14,7 +14,7 @@
         "key": "travel",
         "categoryId": "19"
       },
-      "requiredDescriptionHashtag": "#freezwithme",
+      "channelHashtag": "#freezwithme",
       "sourcePath": "channels/FreezWithMe",
       "playlistSource": {
         "mode": "file",
@@ -27,6 +27,14 @@
         "FreezWithMe-playlist.md",
         "chat-messages.json"
       ],
+      "enabled": true
+    },
+    {
+      "key": "gombaflow",
+      "displayName": "GombaFlow",
+      "channelHashtag": "#gombaflow",
+      "sourcePath": "channels/GombaFlow",
+      "sourceFiles": ["youtube-metadata-workflow.md"],
       "enabled": true
     }
   ]

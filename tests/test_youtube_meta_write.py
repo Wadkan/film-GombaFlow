@@ -126,7 +126,7 @@ class YoutubeMetaWriteFlowTests(unittest.TestCase):
         )
         meta.update(
             videoId=video,
-            title="Updated test title",
+            title="Updated test title #freezwithme",
             description="Updated test description",
             tags=[scenario],
             playlistId="test-playlist",
@@ -356,7 +356,7 @@ class YoutubeMetaWriteFlowTests(unittest.TestCase):
         )
         meta.update(
             videoId=VIDEO,
-            title="Updated test title",
+            title="Updated test title #freezwithme",
             description="Updated test description",
             tags=["parallel"],
             playlistId="test-playlist",

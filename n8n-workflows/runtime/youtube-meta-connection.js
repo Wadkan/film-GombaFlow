@@ -55,9 +55,20 @@ function run(input) {
   const channelsPath = process.env.YOUTUBE_META_CHANNELS_PATH || '/data/youtube-meta-config/channels.json';
   const registry = JSON.parse(fs.readFileSync(channelsPath, 'utf8'));
   const channel = registry.channels.find(item => item.enabled && item.key === meta.channelKey);
+  if (channel && (!channel.youtubeCredential || !channel.youtubeChannelId || !channel.youtubeCategory)) {
+    return fail(400, 'channel-registry', 'CHANNEL_API_NOT_CONFIGURED', 'A kiválasztott csatorna YouTube API-kapcsolata nincs beállítva.');
+  }
   if (!channel || channel.youtubeChannelId !== meta.youtubeChannelId ||
       String(channel.youtubeCategory.categoryId) !== meta.categoryId) {
     return fail(400, 'channel-registry', 'CHANNEL_MISMATCH', 'A csatorna vagy kategória nem egyezik a regiszterrel.');
+  }
+  if (!scheduling && !/^#[\p{L}\p{M}\p{N}\p{Pc}]+$/u.test(channel.channelHashtag)) {
+    return fail(500, 'channel-registry', 'INVALID_CHANNEL_HASHTAG', 'A kiválasztott csatorna channelHashtag beállítása hiányzik vagy érvénytelen.');
+  }
+  if (!scheduling &&
+      !meta.title.replace(/\p{Variation_Selector}/gu, '')
+        .split(/[^#\p{L}\p{M}\p{N}\p{Pc}]+/u).includes(channel.channelHashtag)) {
+    return fail(400, 'input', 'MISSING_TITLE_HASHTAG', `A címben kötelező a ${channel.channelHashtag} hashtag.`);
   }
   if (input.operation === 'check') {
     return {httpCode: 200, response: {status: 'validated', step: 'connection',

@@ -59,9 +59,13 @@ def main():
     registry = json.loads(
         (ROOT / "local-workflows/youtube-meta-update/config/channels.json").read_text()
     )
-    channels = [channel for channel in registry["channels"] if channel.get("enabled")]
+    channels = [
+        channel
+        for channel in registry["channels"]
+        if channel.get("enabled") and "youtubeCredential" in channel
+    ]
     if len(channels) != 1:
-        parser.error("A jelenlegi workflow pontosan egy aktív csatornát támogat.")
+        parser.error("A jelenlegi workflow pontosan egy n8n-es YouTube OAuth-kötést támogat.")
     youtube_credential = channels[0].get("youtubeCredential", {})
     if (
         youtube_credential.get("type") != "youTubeOAuth2Api"

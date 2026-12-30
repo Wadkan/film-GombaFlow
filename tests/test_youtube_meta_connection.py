@@ -44,7 +44,7 @@ class YoutubeMetaConnectionFlowTests(unittest.TestCase):
             "channelKey": "freezwithme",
             "youtubeChannelId": "UCTmNLnPDniFPocALLVSFoDg",
             "videoId": "connection-test-" + uuid.uuid4().hex,
-            "title": "Kapcsolatpróba",
+            "title": "Kapcsolatpróba #freezwithme",
             "description": "Nincs YouTube-hívás.",
             "tags": ["test"],
             "categoryId": "19",
@@ -137,6 +137,21 @@ db.get('SELECT status FROM execution_entity WHERE id=? AND workflowId=?',
         self.assertEqual(date_body["code"], "INVALID_FIELDS")
         auth_status, _ = self.post(self.meta, token="intentionally-wrong-test-token")
         self.assertIn(auth_status, (401, 403))
+
+    def test_preflight_and_update_require_title_hashtag_for_long_and_short(self):
+        variants = (
+            self.meta,
+            dict(self.meta, privacyStatus="unlisted", thumbnailPrompt="Teszt thumbnail"),
+        )
+        for meta in variants:
+            for operation in ("preflight", "update"):
+                with self.subTest(privacy=meta["privacyStatus"], operation=operation):
+                    status, body = self.post(
+                        dict(meta, title="Kapcsolatpróba #freezwithme_extra"), operation
+                    )
+                    self.assertEqual(status, 400)
+                    self.assertEqual(body["code"], "MISSING_TITLE_HASHTAG")
+                    self.assertFalse(body["youtubeModified"])
 
     def test_unexpected_native_command_failure_is_an_error_execution(self):
         # Exceeds Linux's single shell argument limit before the handler starts.
