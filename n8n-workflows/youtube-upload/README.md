@@ -69,6 +69,19 @@ n8n-eredmény után:
 make -C n8n-workflows/youtube-upload studio META="/teljes/út/meta.json"
 ```
 
+Az alapértelmezett `all` mód először a Studio-beállításokat alkalmazza, majd
+előkészíti az Ask Studio promptját. A két rész önállóan is futtatható ugyanazzal
+az igazolt `updated` JSON-nal:
+
+```sh
+make -C n8n-workflows/youtube-upload studio META="/teljes/út/meta.json" STUDIO_MODE=thumbnail
+make -C n8n-workflows/youtube-upload studio META="/teljes/út/meta.json" STUDIO_MODE=settings
+```
+
+A `thumbnail` mód csak az Ask Studio promptját illeszti be, a `settings` mód
+pedig külön lapon futtatja a négy nyilatkozat és a videó nyelvének beállítását.
+A közvetlen Python-parancson ugyanezek a módok a `--mode` kapcsolóval választhatók.
+
 A futás a JSON `videoId`, `defaultLanguage` és `thumbnailPrompt` mezőiből
 dolgozik, angol Studio-felületen (`hl=en`). A videó playlist-tagságát az n8n
 igazolja. A záróképernyőt a felhasználó kézzel állítja.
@@ -114,6 +127,8 @@ elnyomhatók. A bemeneti fájl változatlan marad minden kimenet mellett.
 
 - `status: success`, `step: handoff`, `steps.thumbnail: prepared`,
   `generationStarted: false`: a prompt ki van töltve, a generálás kézi feladat.
+- `status: success`, `step: settings`: a beállítási kör lefutott. A mentések
+  eredményét mezőnként a `steps` tartalmazza.
 - A Studio-beállítások állapota `unchanged`, `saved`, `save-unverified` vagy
   `pending`. A `saved` a mentési visszajelzést jelzi.
 - `status: error` esetén a `code`, `message` és `step` azonosítja a hibát.

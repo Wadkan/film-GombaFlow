@@ -317,7 +317,7 @@ def cdp_endpoint(value):
     return value
 
 
-def execute_connected(playwright, endpoint, meta, result):
+def execute_connected(playwright, endpoint, meta, result, mode="all"):
     from playwright.sync_api import Error
 
     # Never launch, close, or copy the user's browser/profile. Playwright disconnects
@@ -336,11 +336,12 @@ def execute_connected(playwright, endpoint, meta, result):
             "Ez kapcsolati, engedélyezési vagy nem válaszoló lapból eredő hiba is lehet; "
             "a videó módosítása még nem indult el.",
         ) from exc
-    print(
-        "Chrome csatlakoztatva. A Studio-beállítások alkalmazása indul.",
-        file=sys.stderr,
-        flush=True,
-    )
+    if mode != "thumbnail":
+        print(
+            "Chrome csatlakoztatva. A Studio-beállítások alkalmazása indul.",
+            file=sys.stderr,
+            flush=True,
+        )
     if len(browser.contexts) != 1:
         raise StudioError(
             "BROWSER_CONTEXT_AMBIGUOUS", "Pontosan egy Chrome böngészőkörnyezet szükséges."
@@ -349,14 +350,22 @@ def execute_connected(playwright, endpoint, meta, result):
     page.bring_to_front()
     try:
         adapter = Studio(page, meta, result)
-        adapter.run()
+        if mode == "thumbnail":
+            result["step"] = "open-video"
+            adapter.open_details()
+        else:
+            adapter.run()
+        if mode == "settings":
+            result.update(status="success", step="settings")
+            return
         adapter.prepare_thumbnail()
-        page.bring_to_front()
-        print(
-            "Az Ask Studio promptja kitöltve, nincs elküldve. A Chrome-lap nyitva marad; innen te veszed át.",
-            file=sys.stderr,
-            flush=True,
-        )
+        if mode == "all":
+            page.bring_to_front()
+            print(
+                "Az Ask Studio promptja kitöltve, nincs elküldve. A Chrome-lap nyitva marad; innen te veszed át.",
+                file=sys.stderr,
+                flush=True,
+            )
     except (Error, AssertionError) as exc:
         if urlparse(page.url).netloc != urlparse(ORIGIN).netloc:
             raise StudioError("LOGIN_REQUIRED", LOGIN_HELP) from exc
@@ -382,7 +391,7 @@ def execute(args, result):
             "youtube-cdp-" + hashlib.sha256(endpoint.encode()).hexdigest()
         )
         with profile_lock(lock_key), sync_playwright() as playwright:
-            execute_connected(playwright, endpoint, meta, result)
+            execute_connected(playwright, endpoint, meta, result, mode=args.mode)
         return
     profile = profile_path(args.profile)
     with profile_lock(profile), sync_playwright() as playwright:
@@ -433,6 +442,7 @@ def main(argv=None):
         child = sub.add_parser(command)
         if command == "studio":
             child.add_argument("meta", type=pathlib.Path)
+            child.add_argument("--mode", choices=("all", "thumbnail", "settings"), default="all")
             child.add_argument(
                 "--cdp-endpoint", default=os.environ.get("YOUTUBE_STUDIO_CDP_ENDPOINT", "auto")
             )
