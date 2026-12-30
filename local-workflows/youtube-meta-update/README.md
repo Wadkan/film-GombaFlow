@@ -36,20 +36,11 @@ python3 local-workflows/youtube-meta-update/youtube_meta_update.py update \
   local-workflows/youtube-meta-update/channels/FreezWithMe/youtube-metas/20260730_drava_sup_testfolder.json
 ```
 
-Ez valódi módosítás: playlist-tagságot, címet, leírást, kategóriát,
-privát láthatóságot, a jóváhagyott jövőbeli publikálási időt, a cím és leírás
-nyelvét, valamint a valósághű módosított/szintetikus tartalom jelölését állítja be.
+Ez valódi módosítás: playlist-tagságot, címet, leírást, kategóriát, láthatóságot,
+a cím és leírás nyelvét, valamint a valósághű módosított/szintetikus tartalom
+jelölését állítja be. Shortnál az `update` a jövőbeli publikálási időt is beállítja.
 Az n8n nem alkalmazza a JSON `tags` értékét a YouTube-on; a meglévő YouTube-tageket
-átviszi a videófrissítéskor. Long videónál a beszélt videó nyelvét az agent a külön Studio-targettel állítja be a JSON
-`defaultLanguage` értéke alapján:
-`make -C n8n-workflows/youtube-upload studio META="/teljes/út/meta.json"`.
-Ez csak a sikeres n8n-frissítés utáni `updated` JSON-t fogadja el, és nem írja azt.
-Első kézi belépés: `make -C n8n-workflows/youtube-upload login`.
-Telepítés, profil, külön gépi eredmény és a helyi tesztelés határa:
-[Studio README](../../n8n-workflows/youtube-upload/README.md).
-A Studio-lépés végén az Ask Studio nyílik meg a kitöltött thumbnailprompttal.
-Shortnál a folyamat az n8n-frissítéssel zárul.
-A záróképernyőt a felhasználó kézzel állítja.
+átviszi a videófrissítéskor. A Short API-alkalmazás az n8n-frissítéssel zárul.
 Siker csak visszaolvasással igazolt egyezés után lehet `updated`.
 A válasz tartalmazza a videó linkjét, az n8n `executionId` értékét és a megerősített
 írási lépéseket. A CLI a teljes választ `updateResult` mezőbe menti; a `status`
@@ -66,7 +57,16 @@ A jóváhagyott long JSON-ban szerepeljen `privacyStatus: "unlisted"`, a
 a privát, még nem időzített feltöltést ellenőrzi. Az `update` nem listázott
 láthatóságot állít be, időzítés nélkül, és az eredeti dátumot megőrzi a JSON-ban.
 
-Az időzítés indításához ugyanazt az igazolt `updated` JSON-t használd:
+A [csatorna workflow-ja](channels/FreezWithMe/youtube-metadata-workflow.md#long-videó-előkészítése-és-kézi-átadása)
+először `STUDIO_MODE=thumbnail` módban készíti elő az Ask Studio promptját.
+A user kézzel beállítja a thumbnailt és az end screent, majd visszajelzése után
+az agent `STUDIO_MODE=settings` módban futtatja a hátralévő beállításokat.
+Telepítés, Chrome-kapcsolat és gépi eredmény:
+[Studio README](../../n8n-workflows/youtube-upload/README.md).
+
+Ha vannak Shortok, előbb a Short API és a külön jóváhagyott Related Video
+lépés fusson végig. Addig a long videó `unlisted`. A végső időzítéshez ugyanazt
+az igazolt `updated` long JSON-t használd:
 
 ```sh
 python3 local-workflows/youtube-meta-update/youtube_meta_update.py schedule-long /teljes/út/meta.json
@@ -202,7 +202,9 @@ n8n-ben maradnak, mivel a támogatott CLI nem biztosít workflow-törlő parancs
 
 Kézi éles próba jóváhagyott JSON-nal:
 `preflight`, majd `update`. Az eredmény `updated` és visszaolvasással igazolt legyen;
-a videó maradjon privát a jövőbeli időzítéssel, a playlistben pontosan a kért tagsággal.
+a videó a kért playlistbe kerüljön. Shortnál az eredmény privát videó jövőbeli
+időzítéssel. Longnál az eredmény `unlisted` videó időzítés nélkül, amíg a
+workflow végén le nem fut a `schedule-long`.
 Az ismételt `update` helyben tiltott, nem küld újabb kérést. Nyilvános/időzített
 videó elutasítása `preflight` hívással ellenőrizhető.
 
@@ -213,6 +215,6 @@ kihagyja az Ask Studio lépést. Long videónál az agent a metaadat-MD végén,
 ugyanabban a generálási és jóváhagyási körben készít thumbnailpromptot.
 Jóváhagyás után a teljes prompt a JSON
 `thumbnailPrompt` mezőjébe kerül. Ez a mező nem YouTube-leírás és az n8n nem
-alkalmazza az API-n. A Studio-script a folyamat végén kitölti vele az Ask Studio
+alkalmazza az API-n. A Studio-script a long API-frissítés után kitölti vele az Ask Studio
 mezőjét, elküldés nélkül; a böngészőben a user folytatja a munkát.
 Részletek: [Studio README](../../n8n-workflows/youtube-upload/README.md#ask-studio-és-kézi-átvétel).

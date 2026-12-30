@@ -70,6 +70,14 @@ Mutasd meg a jelölteket számozva, címmel és linkkel. Kérd meg a usert, hogy
 
 ### Long forrás keresése Shorthoz
 
+Ha a Short-futás az éppen feldolgozott long videó folytatása, a jóváhagyott
+long MD/JSON párból vedd át a címhez és leíráshoz szükséges adatokat. A megadott
+címelőtagot ekkor csak a Short-jelöltek szűrésére használd. A long linkje legyen
+a Short leírásában és a Related Video célja is. Használd a long JSON `videoId`
+mezőjét, link és cím újbóli bekérése nélkül.
+
+A külön indított Short workflow-ban keresd meg a forrást:
+
 - A csatorna `youtube-metas/` mappájában keresd meg azt a long videót, amelynek címe vagy helyi metaadatfájljának alapneve a Short címének kezdetével egyezik. Sorozatnál a megadott közös címelőtagot használd. Egyetlen Shortnál a megadott vagy már rendelkezésre álló címből indulj ki, és csak az egyértelmű epizódsorszámot hagyd el a végéről. Ha még csak a link ismert, és a cím a meglévő metaadatokból sem olvasható ki, kérd el a feltöltött Short címének kezdetét. A kis- és nagybetűk eltérését hagyd figyelmen kívül.
 - A playlist alapján ellenőrizd, hogy a forrás long videó, az MD és JSON párt pedig egy találatként kezeld. Ha több long egyezik, a megadott Related Video `videoId`-jával oldd fel az egyezést, vagy kérd meg a usert, hogy válasszon közülük.
 - Egyértelmű találatnál olvasd be a metaadatokat, és a címből, a leírásból és az egyeztetett felszerelésből vedd át a Shorthöz releváns információt. A következő válasz elején egy sorban nevezd meg a forrásvideót, és add meg a helyi metaadatfájl linkjét. A Short saját videóazonosítóját, playlistjét és ütemezését külön kezeld. Csak akkor kérdezd meg, mi a téma, ha nem találtál azonos kezdetű long forrást.
@@ -169,7 +177,7 @@ A választ a csak megadott formátumokban add. Ha file-ba kell írni az outputot
 - A jóváhagyott, videómappa nevével egyező `.md` fájlból készítsd el az ugyanilyen nevű `.json` fájlt, a playlistnév helyett a csatorna playlist-forrásában szereplő `playlistId` értékkel. Ne találj ki ID-t.
 - Long videónál a jóváhagyott MD `YouTube thumbnail prompt` szakaszának teljes szövege változtatás nélkül kerüljön a JSON kötelező, nem üres `thumbnailPrompt` mezőjébe. Ez külön mező: nem része a title, description vagy tags értékének. Shortnál hagyd ki a `thumbnailPrompt` mezőt a JSON-ból.
 - A JSON-t mentsd el és olvasd vissza. Ezután a chatben röviden jelezd a JSON fájl útvonalát, és kérd meg a usert, hogy ellenőrizze és hagyja jóvá. A JSON létrehozása önmagában nem jelent jóváhagyást vagy engedélyt a YouTube-frissítésre; várd meg a JSON-ra vonatkozó, későbbi egyértelmű jóváhagyást.
-- A JSON mindkét videótípusnál kötelező mezői: `status`, `channelKey`, `youtubeChannelId`, `videoId`, `title`, `description`, `tags`, `categoryId`, `playlistId`, `privacyStatus`, `youtube_scheduled_at`, `containsSyntheticMedia`, `defaultLanguage`. A `containsSyntheticMedia` logikai érték legyen. A `categoryId` értékét a kiválasztott csatorna `youtubeCategory.categoryId` mezőjéből vedd át; ne találd ki. A `privacyStatus` értéke `private`. A státusz csak teljes, egyértelműen jóváhagyott adatokkal lehet `ready`.
+- A JSON mindkét videótípusnál kötelező mezői: `status`, `channelKey`, `youtubeChannelId`, `videoId`, `title`, `description`, `tags`, `categoryId`, `playlistId`, `privacyStatus`, `youtube_scheduled_at`, `containsSyntheticMedia`, `defaultLanguage`. A `containsSyntheticMedia` logikai érték legyen. A `categoryId` értékét a kiválasztott csatorna `youtubeCategory.categoryId` mezőjéből vedd át; ne találd ki. A `privacyStatus` értéke longnál `unlisted`, Shortnál `private`. Longnál a `youtube_scheduled_at` a végső időzítés dátuma, amelyet az első API-frissítés megőriz. A státusz csak teljes, egyértelműen jóváhagyott adatokkal lehet `ready`.
 - A két fájl kizárólag a metaadatmappába kerülhet. A JSON nem forrása az MD felülírásának.
 
 ## Playlist-egyeztetés
@@ -180,6 +188,7 @@ A választ a csak megadott formátumokban add. Ha file-ba kell írni az outputot
 - Short, vagyis portré videóhoz kizárólag olyan playlist választható, amelynek nevében szerepel a `SHORT` szó.
 - Long videóhoz kizárólag olyan playlist választható, amelynek nevében nem szerepel a `SHORT` szó.
 - A playlist javaslatánál és ellenőrzésénél a [`FreezWithMe-playlist.md`](./FreezWithMe-playlist.md) aktuális listáját használd.
+- A longból indított Short-futásnál a long JSON `playlistId` értékéből keresd ki a long playlist nevét. Válaszd az azonos témanevű `SHORT` vagy `SHORTS` jelölésű párt. Az összevetésnél a kis- és nagybetűk, az emojik és a csatornahashtag eltérése figyelmen kívül hagyható. Ha nincs pontosan egy egyértelmű pár, kérdezd meg, melyik Short-playlistet használja.
 
 ## Felszerelés-forrás
 
@@ -201,22 +210,43 @@ Short esetén az alkalmazás az n8n `update` eredményével zárul. Hagyd ki a
 lent leírt long Studio-lépést és az Ask Studio megnyitását. A külön Related
 Video átadást a [Commitüzenet](#commitüzenet) szakasz írja le.
 
-Long videónál sikeres n8n `update` után az agent a repo gyökeréből futtassa:
+### Long videó előkészítése és kézi átadása
+
+Long videónál az első `preflight` a privát, még nem időzített feltöltést
+ellenőrzi. Az `update` előtt a jóváhagyott JSON-ban `privacyStatus: unlisted`
+és nem üres `thumbnailPrompt` szükséges. Ha a `ready` JSON még `private`,
+javítsd a láthatóság mezőjét és várd meg a javított JSON jóváhagyását és az
+alkalmazási engedélyt. Csak az igazolt `updated` eredmény után futtasd:
 
 ```sh
-make -C n8n-workflows/youtube-upload studio META="<jóváhagyott-json-teljes-útvonala>"
+make -C n8n-workflows/youtube-upload studio META="<long-json-teljes-útvonala>" STUDIO_MODE=thumbnail
 ```
 
-A script a meglévő `updated` JSON-t olvassa, és a sikeres n8n-eredményből
-indul. A videó saját Studio-oldalán beállítja a Paid promotion, AI use,
-Age restriction és Made for kids mezőket a meglévő `No` alapértékekre,
-valamint a JSON `defaultLanguage` értéke alapján a „Video language” mezőt.
-A záróképernyőt a user kézzel állítja.
+Ez megnyitja a videóhoz tartozó Ask Studiót, beilleszti a jóváhagyott
+thumbnailpromptot és nyitva hagyja a lapot. Az első long szakasz végén a
+YouTube Studio felületén a videó továbbra is `Draft` állapotú. Ez a várt
+állapot a kézi átadáskor, `unlisted` láthatósággal és időzítés nélkül.
+Az Ask Studio eredményét a user
+nézi meg. A chatben kérd meg, hogy küldje el a promptot, készítse el és
+alkalmazza a thumbnailt, állítsa be kézzel az end screent, majd jelezze, ha
+mindkettő kész, és indulhatnak a hátralévő Studio-beállítások. Ezután állj meg.
+Ha a promptbeillesztés megakad, a kézi munkához add meg a Studio-linket és a
+másolható promptot.
 
-A script ugyanarról a videóoldalról megnyitja az Ask Studiót, beilleszti a
-`thumbnailPrompt` szövegét, majd nyitva hagyja a lapot. Az Ask Studio a videóoldal
-kontextusát használja. A user küldi el a promptot, generálja és alkalmazza a képet.
-Az előzőleg megszerzett JSON- és alkalmazási engedély erre a lépésre is vonatkozik.
+A user egyértelmű visszajelzése után, ugyanazzal az igazolt `updated` JSON-nal futtasd:
+
+```sh
+make -C n8n-workflows/youtube-upload studio META="<long-json-teljes-útvonala>" STUDIO_MODE=settings
+```
+
+A meglévő script beállítja a Paid promotion, AI use, Age restriction és Made
+for kids mezőket, valamint a JSON `defaultLanguage` értéke alapján a Video
+language mezőt. A long `unlisted` marad. A stdout JSON `steps` mezőjéből
+röviden jelezd, mi sikerült, mi akadt el és melyik mentés `save-unverified`.
+A `settings` kör akkor kész, ha a futás sikeres, és az öt mező `saved` vagy
+`unchanged`, illetve a `save-unverified` állapotú mezőket a user kézzel
+megerősítette. Külön Playwright-ellenőrzés nem fut. Hiba esetén csak az
+érintett Studio-lépés próbálható újra az `updated` JSON-nal.
 
 A Studio-lépést mindig a Playwright script végzi a már futó, bejelentkezett
 Chrome-hoz CDP-n kapcsolódva. A `CDP_ENDPOINT=auto` a Playwright 1.65 beépített
@@ -229,12 +259,39 @@ Lejárt belépésnél a user a meglévő Chrome-ban jelentkezzen be.
 A script nem másolja és nem indítja a napi Chrome-profilt, jelszót nem olvas.
 Részletek: [Studio README](../../../../n8n-workflows/youtube-upload/README.md).
 
-Az agent a script külön stdout JSON-eredményét értékelje. A
-`status: success`, `step: handoff` és `steps.thumbnail: prepared` az
-átadható promptot jelzi. Ha bármelyik beállítás `save-unverified`, jelezze,
-melyik mezőt kell kézzel ellenőrizni. Hiba esetén adja meg a videó
-Studio-linkjét és a másolható thumbnailpromptot. Új próbához a meglévő
-`updated` JSON-nal csak a Studio-lépést futtassa.
+### Short ág és végső long időzítés
+
+A long Studio-beállítások sikeres befejezése után kérdezd meg, van-e hozzá
+Short, ha a user ezt még nem tisztázta. Egyértelmű nem esetén lépj a végső
+időzítésre. Igen esetén kérd be a Short-címek közös előtagját és az első Short
+publikálási dátumát. Használd a meglévő előtagszűrést és jelöltjóváhagyást.
+A jóváhagyott sorozatot a kezdődátumtól naponta, az egyeztetett időben
+ütemezd. Külön időpont hiányában az alapérték 16:00 a beállított időzónában.
+
+A Shortokhoz az aktuális long adatait és Short-playlistpárját használd a fenti
+forrás- és playlistszabályok szerint. Tartsd meg a Short MD-, JSON- és
+alkalmazási jóváhagyását. Csak az összes kijelölt Short igazolt API-frissítése
+után kérj kifejezett jóváhagyást a külön
+[Related Video workflow-hoz](../../short-related-video/SKILL.md), és jelezd,
+hogy melyik long videót állítod be. Add át a Shortok `updated` JSON-jait és a
+long jóváhagyott azonosítóját és címét. A futás végén röviden jelezd a Short
+eredményét. A long maradjon `unlisted`, amíg a Related Video eredménye minden
+kijelölt Shorthoz `saved`, `already-set` vagy `saved-title-verified`. Részleges
+eredménynél csak a hátralévő Shortokkal folytasd a Related Video lépést.
+
+A végső időzítéshez használd az eredeti, igazolt `updated` long JSON-t:
+
+```sh
+python3 local-workflows/youtube-meta-update/youtube_meta_update.py schedule-long "<long-json-teljes-útvonala>"
+```
+
+Ekkor már csak ezt az API-parancsot futtasd, a long Studio-lépéseinek
+ismétlése nélkül. A long akkor van időzítve, ha a
+mentett `scheduleResult.status` értéke `scheduled`. Ha várakozás, megszakítás
+vagy hiba miatt ez a lépés még nem futott le, jelezd röviden, hogy a long
+időzítése hátravan. Sikertelen vagy bizonytalan API-válasznál a mentett
+eredmény szerint jelezd, hogy az időzítés elmaradt vagy bizonytalan. A
+visszajelzéshez a mentett eredményt használd, automatikus újrapróbálás nélkül.
 
 Az `update` a fájl státuszát és eredményét maga menti; `updated` csak igazolt
 visszaolvasás után siker. `error`, `unknown` vagy megmaradt `updating` esetén
@@ -256,11 +313,7 @@ el, a szokásos névadási szabály szerint képzett alapnevet használd.
 Short-sorozathoz egy közös commitüzenetet adj a közös fájlalapnévvel és a
 sorszámtartománnyal, például `add yt 20261227 thaifold kajak short 01-08`.
 
-Long videónál a commitüzenet előtt önálló sorban pontosan ezt írd:
-
-Allitsd be az END SCREEN-t kezzel!
-
-Ha az aktuális futás összes jóváhagyott Shortja igazolt `updated` eredményt
+Ha a külön indított Short-futás összes jóváhagyott Shortja igazolt `updated` eredményt
 kapott, és van egyeztetett Related Video, a commitüzenet után, külön
 bekezdésben írd ki: „Ha jóváhagyod, indítom a kapcsolódó videó beállítását
 [N] Shorthoz.” Ugyanott add meg az egyeztetett célvideó linkjét.
@@ -272,3 +325,5 @@ futás eredménye nem része a Short alkalmazási eredményének. Jóváhagyás 
 egyeztetett célvideó hiányában az átadás nem indít Studio-műveletet.
 
 A közbenső egyeztetés és jóváhagyáskérés alatt még ne adj commitüzenetet.
+Longból indított Short-futásnál a Related Video jóváhagyása közbenső átadás.
+A commitüzenetet a teljes long workflow lezárásakor add meg.
