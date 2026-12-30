@@ -69,11 +69,15 @@ When these variables are set, n8n treats URL and provider as environment-managed
 ## Verify (Setup 2)
 
 ```sh
-docker compose --env-file n8n-docker/sandbox/.env -f n8n-docker/sandbox/compose.yaml ps
+docker compose -f n8n-docker/compose.yaml ps -a
+docker compose --env-file n8n-docker/sandbox/.env -f n8n-docker/sandbox/compose.yaml ps -a
 docker compose -f n8n-docker/compose.yaml exec n8n wget -qO- http://sandbox-api:8080/healthz
 ```
 
-Expected: `{"status":"ok"}`.
+- Main stack: `n8n`, `runners`, and `searxng` are running.
+- Sandbox stack: `sandbox-api` is healthy and `sandbox-runner-1` is running.
+  `sandbox-certs` is a one-time initialization job and should show `Exited (0)`.
+- The health check from n8n returns `{"status":"ok"}`.
 
 Docs: [Self-host the sandbox manually](https://docs.n8n.io/deploy/host-n8n/configure-n8n/set-up-n8n-assistant#setup-2-self-host-the-sandbox-manually-advanced), [Docker Compose guide](https://docs.n8n.io/deploy/host-n8n/install-options/install-using-docker-compose/).
 
